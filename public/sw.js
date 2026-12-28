@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'jyang-jyang-pwa-v24';
+const CACHE_VERSION = 'jyang-jyang-pwa-v25';
 const BASE = new URL('./', self.location.href).pathname;
 const APP_SHELL = [
   BASE,

@@ -1,9 +1,12 @@
 export type PushAudience = 'instructors' | 'uid' | 'student' | 'students';
 
+export type PushPlatform = 'ios' | 'android' | 'web';
+
 export type PushSubscriptionRecord = {
   uid: string;
   role: 'instructor' | 'student';
   studentId?: string;
+  platform?: PushPlatform;
   endpoint: string;
   subscription: {
     endpoint: string;
@@ -13,6 +16,19 @@ export type PushSubscriptionRecord = {
   updatedAt: string;
 };
 
+function inferPlatform(platform: unknown, endpoint: string): PushPlatform {
+  const clean = String(platform || '').trim().toLowerCase();
+  if (clean === 'ios' || clean === 'android' || clean === 'web') return clean;
+  if (/web\.push\.apple\.com/i.test(endpoint)) return 'ios';
+  if (/fcm\.googleapis\.com/i.test(endpoint)) return 'android';
+  return 'web';
+}
+
+function subscriptionKey(item: PushSubscriptionRecord) {
+  if (item.uid) return `${item.uid}::${item.platform || 'web'}::${item.endpoint}`;
+  return item.endpoint;
+}
+
 export function mergePushSubscriptions(
   current?: PushSubscriptionRecord[] | null,
   incoming?: PushSubscriptionRecord[] | null
@@ -21,8 +37,9 @@ export function mergePushSubscriptions(
   for (const item of [...(current || []), ...(incoming || [])]) {
     const next = normalizePushSubscription(item);
     if (!next) continue;
-    const prev = map.get(next.endpoint);
-    if (!prev || String(next.updatedAt) >= String(prev.updatedAt)) map.set(next.endpoint, next);
+    const key = subscriptionKey(next);
+    const prev = map.get(key);
+    if (!prev || String(next.updatedAt) >= String(prev.updatedAt)) map.set(key, next);
   }
   return [...map.values()];
 }
@@ -39,6 +56,7 @@ export function normalizePushSubscription(item: unknown): PushSubscriptionRecord
     uid: String(body.uid || ''),
     role: body.role === 'instructor' ? 'instructor' : 'student',
     studentId: body.studentId ? String(body.studentId) : undefined,
+    platform: inferPlatform(body.platform, endpoint),
     endpoint,
     subscription: {
       endpoint,

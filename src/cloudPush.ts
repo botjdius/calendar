@@ -109,12 +109,20 @@ export async function sendCloudPush(payload: CloudPushPayload) {
     gone?: number;
   };
   const sent = Number(data.sent || 0);
+  const failed = Number(data.failed || 0);
+  const gone = Number(data.gone || 0);
+  const matched = Number(data.matched || 0);
+  const total = Number(data.total || 0);
   console.info('[cloudPush] /notify response:', {
     status: res.status,
     ...data,
     sent,
+    failed,
+    gone,
+    matched,
+    total,
     studentIds: payload.studentIds?.length || 0,
     linkedUids: payload.linkedUids?.length || 0,
   });
-  return { sent };
+  return { sent, failed, gone, matched, total };
 }

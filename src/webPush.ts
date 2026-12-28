@@ -83,6 +83,14 @@ async function currentSubscription(registration: ServiceWorkerRegistration) {
   return registration.pushManager.getSubscription();
 }
 
+function detectWebPlatform(): 'ios' | 'android' | 'web' {
+  if (typeof navigator === 'undefined') return 'web';
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/i.test(ua)) return 'ios';
+  if (/Android/i.test(ua)) return 'android';
+  return 'web';
+}
+
 function toRecord(
   ctx: PushContext,
   subscription: PushSubscription
@@ -91,6 +99,7 @@ function toRecord(
     uid: ctx.uid || '',
     role: ctx.role === 'instructor' ? 'instructor' : 'student',
     studentId: ctx.studentId || undefined,
+    platform: detectWebPlatform(),
     endpoint: subscription.endpoint,
     subscription: subscription.toJSON(),
     updatedAt: new Date().toISOString(),

@@ -5,21 +5,14 @@ import {
   mergeSessionAttachments,
   stripDataUriAttachments,
 } from './fileCloud.mjs';
+import { pushGate, pushUrl } from './config';
 import { emptyShared, isEphemeralHubUrl, mergeBanks, packBanks, type SharedBlob } from './hub';
 import { mergePushSubscriptions } from './pushStore';
 import { mergeMonthlyGoals } from './monthlyGoals';
 import { dedupeHolidaySessions } from './schedule';
 import type { Account, Announcement, AnonymousFeedback, MakeupRequest, RemovedStudent, Student } from './types';
 
-export const CLOUD_URL =
-  process.env.EXPO_PUBLIC_CLOUD_URL || 'https://extendsclass.com/api/json-storage/bin/ebefede';
-export const RENTRY_ID = process.env.EXPO_PUBLIC_RENTRY_ID || 'jyangjyang-studio';
-export const RENTRY_CODE = process.env.EXPO_PUBLIC_RENTRY_CODE || 'jyangcloud';
-const RENTRY_FETCH = `https://rentry.co/api/fetch/${RENTRY_ID}`;
-const RENTRY_EDIT = `https://rentry.co/api/edit/${RENTRY_ID}`;
-const EXTENDSCLASS_MAX = 90_000;
-
-export const isCloudConfigured = Boolean(CLOUD_URL || RENTRY_ID);
+export const isCloudConfigured = Boolean(pushUrl);
 
 export type StudioCloud = SharedBlob;
 
@@ -784,185 +777,73 @@ function parseStudio(data: unknown): StudioCloud | null {
   };
 }
 
-async function fetchExtendsclass(): Promise<StudioCloud | null> {
-  if (!CLOUD_URL) return null;
-  let merged: StudioCloud | null = null;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      // Simple GET only. Extra headers trigger Safari's OPTIONS preflight, and the
-      // storage API answers OPTIONS with 500 so the student request then fails.
-      const res = await timed(`${CLOUD_URL}?t=${Date.now()}-${attempt}`);
-      if (!res.ok) continue;
-      const studio = parseStudio(await res.json());
-      if (!studio) continue;
-      merged = merged ? mergeStudio(merged, studio) : mergeStudio(null, studio);
-    } catch {
-      // retry
-    }
-  }
-  return merged;
-}
-
-function rentryText(data: unknown): string {
-  if (!data || typeof data !== 'object') return '';
-  const body = data as { content?: { text?: string } | string };
-  if (typeof body.content === 'string') return body.content;
-  if (body.content && typeof body.content === 'object' && typeof body.content.text === 'string') {
-    return body.content.text;
-  }
-  return '';
-}
-
-export async function fetchRentry(): Promise<StudioCloud | null> {
-  if (!RENTRY_ID) return null;
-  try {
-    const res = await timed(
-      RENTRY_FETCH,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `edit_code=${encodeURIComponent(RENTRY_CODE)}`,
-      },
-      8000
-    );
-    if (!res.ok) return null;
-    const text = rentryText(await res.json());
-    if (!text) return null;
-    const studio = parseStudio(JSON.parse(text));
-    return studio ? mergeStudio(null, studio) : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchCloud(): Promise<StudioCloud | null> {
-  const [rentry, ext] = await Promise.all([fetchRentry(), fetchExtendsclass()]);
-  if (rentry && ext) {
-    return (rentry.version || 0) >= (ext.version || 0) ? mergeStudio(ext, rentry) : mergeStudio(rentry, ext);
-  }
-  const one = rentry || ext;
-  return one ? mergeStudio(null, one) : null;
-}
-
-function requestIds(list?: { id: string }[]) {
-  return new Set((list || []).map((item) => item.id).filter(Boolean));
-}
-
-const RENTRY_SOFT_MAX = 180_000;
 let lastCloudError = '';
 
 export function getLastCloudError() {
   return lastCloudError;
 }
 
-async function writeRentry(body: StudioCloud): Promise<boolean> {
-  if (!RENTRY_ID) return false;
-  const payload = JSON.stringify(body);
-  try {
-    const res = await timed(
-      RENTRY_EDIT,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `edit_code=${encodeURIComponent(RENTRY_CODE)}&text=${encodeURIComponent(payload)}`,
-      },
-      45000
-    );
-    const data = (await res.json().catch(() => ({}))) as { status?: string | number; content?: unknown };
-    if (!res.ok || String(data.status || '') !== '200') {
-      const msg = `rentry HTTP ${res.status} / status ${String(data.status || '?')} (len=${payload.length}): ${JSON.stringify(data.content ?? data).slice(0, 160)}`;
-      lastCloudError = msg;
-      console.error('[cloud] writeRentry failed:', msg);
-      return false;
-    }
-    return true;
-  } catch (err) {
-    const msg = `rentry error (len=${payload.length}): ${err instanceof Error ? err.message : String(err)}`;
-    lastCloudError = msg;
-    console.error('[cloud] writeRentry exception:', msg);
-    return false;
-  }
+function syncHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    'X-Push-Gate': pushGate,
+  };
 }
 
-async function writeExtendsclass(body: StudioCloud): Promise<boolean> {
-  if (!CLOUD_URL) return false;
-  const payload = JSON.stringify(body);
-  if (payload.length > EXTENDSCLASS_MAX) {
-    console.warn(`[cloud] writeExtendsclass skipped: len=${payload.length} > ${EXTENDSCLASS_MAX}`);
-    return false;
-  }
-  const attempts: RequestInit[] = [
-    { method: 'PUT', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: payload },
-    { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: payload },
-  ];
-  let lastStatus = 0;
-  for (const init of attempts) {
-    try {
-      const res = await timed(CLOUD_URL, init, 12000);
-      lastStatus = res.status;
-      if (res.ok) return true;
-    } catch (err) {
-      lastCloudError = `extendsclass error: ${err instanceof Error ? err.message : String(err)}`;
+export async function fetchCloud(): Promise<StudioCloud | null> {
+  if (!pushUrl) return null;
+  try {
+    const res = await timed(
+      `${pushUrl}/sync?t=${Date.now()}`,
+      {
+        method: 'GET',
+        headers: { 'X-Push-Gate': pushGate },
+      },
+      12000
+    );
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      lastCloudError = `KV GET /sync HTTP ${res.status}: ${text.slice(0, 160)}`;
+      console.error('[cloud] fetchCloud failed:', lastCloudError);
+      return null;
     }
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; studio?: unknown } | null;
+    const studio = parseStudio(body?.studio ?? body);
+    return studio ? mergeStudio(null, studio) : null;
+  } catch (err) {
+    lastCloudError = `KV GET /sync error: ${err instanceof Error ? err.message : String(err)}`;
+    console.error('[cloud] fetchCloud exception:', lastCloudError);
+    return null;
   }
-  if (lastStatus) {
-    const msg = `extendsclass HTTP ${lastStatus} (len=${payload.length})`;
-    lastCloudError = lastCloudError ? `${lastCloudError}; ${msg}` : msg;
-    console.error('[cloud] writeExtendsclass failed:', msg);
-  }
-  return false;
 }
 
 export async function putCloud(shared: SharedBlob): Promise<boolean> {
-  if (!RENTRY_ID && !CLOUD_URL) return false;
+  if (!pushUrl) return false;
   lastCloudError = '';
   try {
     const incoming = await studioFromShared(shared);
     incoming.students = stripDataUriAttachments(await externalizeStudents(incoming.students));
     const current = await fetchCloud();
-    let merged = current ? mergeStudio(current, incoming) : incoming;
+    const merged = current ? mergeStudio(current, incoming) : incoming;
     merged.version = Math.max(merged.version || 0, incoming.version || 0, current?.version || 0);
-    if (JSON.stringify(merged).length > RENTRY_SOFT_MAX && merged.pushSubscriptions?.length) {
-      // Keep the newest subscription per uid so push-worker still has active targets under rentry's 200k limit.
-      const byUid = new Map<string, (typeof merged.pushSubscriptions)[number]>();
-      for (const sub of merged.pushSubscriptions) {
-        const key = sub.uid || sub.endpoint;
-        const prev = byUid.get(key);
-        if (!prev || String(sub.updatedAt || '') >= String(prev.updatedAt || '')) {
-          byUid.set(key, sub);
-        }
-      }
-      let compact = [...byUid.values()].sort((a, b) =>
-        String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
-      );
-      merged = { ...merged, pushSubscriptions: compact };
-      while (compact.length > 0 && JSON.stringify(merged).length > 195_000) {
-        compact = compact.slice(0, -1);
-        merged = { ...merged, pushSubscriptions: compact };
-      }
-      console.info('[cloud] compacted pushSubscriptions:', {
-        kept: compact.length,
-        totalLen: JSON.stringify(merged).length,
-      });
+    // Push subscriptions are managed separately in KV (`push:subs`).
+    const { pushSubscriptions: _omitSubs, ...studioPayload } = merged;
+    const res = await timed(
+      `${pushUrl}/sync`,
+      {
+        method: 'PUT',
+        headers: syncHeaders(),
+        body: JSON.stringify({ gate: pushGate, studio: studioPayload }),
+      },
+      20000
+    );
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!res.ok || !data?.ok) {
+      const msg = `KV PUT /sync HTTP ${res.status}: ${data?.error || 'unknown error'}`;
+      lastCloudError = msg;
+      console.error('[cloud] putCloud failed:', msg);
+      return false;
     }
-    const rentryOk = await writeRentry(merged);
-    if (rentryOk) {
-      void writeExtendsclass(merged);
-    } else {
-      const extOk = await writeExtendsclass(merged);
-      return extOk;
-    }
-    const neededRequests = requestIds(incoming.requests);
-    const neededFeedback = requestIds(incoming.feedback);
-    if (!neededRequests.size && !neededFeedback.size) return true;
-    const verify = await fetchRentry();
-    if (
-      [...neededRequests].every((id) => requestIds(verify?.requests).has(id)) &&
-      [...neededFeedback].every((id) => requestIds(verify?.feedback).has(id))
-    ) {
-      return true;
-    }
-    await writeRentry(mergeStudio(verify, incoming));
     return true;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

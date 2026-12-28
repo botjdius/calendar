@@ -67,17 +67,25 @@ export function AnnouncementSender({ students }: { students: Student[] }) {
     setMessage('');
     setError('');
     try {
-      const sent = await sendAnnouncement({
+      const push = await sendAnnouncement({
         title: cleanTitle,
         body: cleanBody,
         studentIds: targets.map((student) => student.id),
         expiresOn,
       });
-      setMessage(
-        sent > 0
-          ? `${targets.length}명 앱에 저장 · ${sent}개 기기에 알림을 보냈습니다.`
-          : `${targets.length}명 앱에 저장했습니다. 알림을 켜지 않은 기기에는 배너가 표시되지 않습니다.`
-      );
+      if (push.sent > 0 && push.failed === 0) {
+        setMessage(`${targets.length}명 앱에 저장 · ${push.sent}개 기기에 알림을 보냈습니다.`);
+      } else if (push.sent > 0 && push.failed > 0) {
+        setMessage(
+          `${targets.length}명 앱에 저장 · ${push.sent}개 발송, ${push.failed}개 실패${push.gone ? `(만료 ${push.gone}개 정리)` : ''} — 실패 기기는 알림 다시 연결이 필요합니다.`
+        );
+      } else if (push.matched === 0) {
+        setMessage(`${targets.length}명 앱에 저장했습니다. 푸시 구독 기기가 없어 배너만 표시됩니다. (레슨생 기기에서 알림 켜기 필요)`);
+      } else {
+        setMessage(
+          `${targets.length}명 앱에 저장 · 푸시 발송 실패 ${push.failed}건${push.gone ? `(만료 ${push.gone}개 정리)` : ''} — 레슨생 기기에서 알림 다시 연결이 필요합니다.`
+        );
+      }
       setBody('');
     } catch (err) {
       setError(err instanceof Error ? err.message : '공지사항을 보내지 못했습니다.');

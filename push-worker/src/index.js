@@ -1,10 +1,14 @@
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 
+const STUDIO_KV_KEY = 'studio:sync';
+const PUSH_KV_KEY = 'push:subs';
+const REQUEST_RANK = { withdrawn: 0, declined: 0, pending: 1, accepted: 2 };
+
 function corsHeaders() {
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type, X-Push-Gate',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
     'Access-Control-Max-Age': '86400',
   };
 }
@@ -23,15 +27,24 @@ function cors() {
   return new Response(null, { status: 204, headers: corsHeaders() });
 }
 
-function mergePushSubscriptions(current, incoming) {
-  const map = new Map();
-  for (const item of [...(current || []), ...(incoming || [])]) {
-    const next = normalizePushSubscription(item);
-    if (!next) continue;
-    const prev = map.get(next.endpoint);
-    if (!prev || String(next.updatedAt) >= String(prev.updatedAt)) map.set(next.endpoint, next);
-  }
-  return [...map.values()];
+function getKv(env) {
+  return env.STUDIO_KV || env.PUSH_SUBS || null;
+}
+
+function gateOk(env, req, body) {
+  const expected = String(env.PUSH_GATE || '');
+  if (!expected) return false;
+  const header = req.headers.get('X-Push-Gate') || '';
+  const fromBody = body?.gate || '';
+  return header === expected || fromBody === expected;
+}
+
+function normalizePlatform(platform, endpoint) {
+  const p = String(platform || '').trim().toLowerCase();
+  if (p === 'ios' || p === 'android' || p === 'web') return p;
+  if (/web\.push\.apple\.com/i.test(String(endpoint || ''))) return 'ios';
+  if (/fcm\.googleapis\.com/i.test(String(endpoint || ''))) return 'android';
+  return 'web';
 }
 
 function normalizePushSubscription(item) {
@@ -39,10 +52,12 @@ function normalizePushSubscription(item) {
   const subscription = item.subscription;
   const endpoint = String(subscription?.endpoint || item.endpoint || '');
   if (!endpoint.startsWith('https://') || !subscription?.keys?.p256dh || !subscription?.keys?.auth) return null;
+  const platform = normalizePlatform(item.platform, endpoint);
   return {
     uid: String(item.uid || ''),
     role: item.role === 'instructor' ? 'instructor' : 'student',
     studentId: item.studentId ? String(item.studentId) : undefined,
+    platform,
     endpoint,
     subscription: {
       endpoint,
@@ -54,6 +69,23 @@ function normalizePushSubscription(item) {
     },
     updatedAt: String(item.updatedAt || new Date().toISOString()),
   };
+}
+
+function subscriptionKey(item) {
+  if (item.uid) return `${item.uid}::${item.platform || 'web'}::${item.endpoint}`;
+  return item.endpoint;
+}
+
+function mergePushSubscriptions(current, incoming) {
+  const map = new Map();
+  for (const item of [...(current || []), ...(incoming || [])]) {
+    const next = normalizePushSubscription(item);
+    if (!next) continue;
+    const key = subscriptionKey(next);
+    const prev = map.get(key);
+    if (!prev || String(next.updatedAt) >= String(prev.updatedAt)) map.set(key, next);
+  }
+  return [...map.values()];
 }
 
 function studentIdSet(input = {}) {
@@ -86,19 +118,146 @@ function matchPushSubscriptions(list, input = {}) {
   );
 }
 
+function mergeStringIds(a, b) {
+  return [...new Set([...(a || []), ...(b || [])].map((v) => String(v || '').trim()).filter(Boolean))];
+}
+
+function dropByIds(list, removedIds) {
+  const drop = new Set(removedIds || []);
+  return (list || []).filter((item) => item?.id && !drop.has(item.id));
+}
+
+function mergeById(current, incoming, incomingNewer) {
+  const map = new Map();
+  for (const item of current || []) {
+    if (item?.id) map.set(item.id, item);
+  }
+  for (const item of incoming || []) {
+    if (!item?.id) continue;
+    const prev = map.get(item.id);
+    if (!prev || incomingNewer) map.set(item.id, item);
+  }
+  return [...map.values()];
+}
+
+function mergeAnnouncements(current, incoming, incomingNewer) {
+  const map = new Map();
+  for (const item of [...(current || []), ...(incoming || [])]) {
+    if (!item?.id) continue;
+    const prev = map.get(item.id);
+    if (!prev) {
+      map.set(item.id, item);
+      continue;
+    }
+    if (prev.deletedAt || item.deletedAt) {
+      const deleted = String(item.deletedAt || '') >= String(prev.deletedAt || '') ? item : prev;
+      map.set(item.id, { ...(incomingNewer ? item : prev), ...deleted, deletedAt: deleted.deletedAt });
+      continue;
+    }
+    if (incomingNewer) map.set(item.id, item);
+  }
+  return [...map.values()];
+}
+
+function mergeRequests(current, incoming) {
+  const map = new Map();
+  for (const item of [...(current || []), ...(incoming || [])]) {
+    if (!item?.id) continue;
+    const prev = map.get(item.id);
+    if (!prev) {
+      map.set(item.id, item);
+      continue;
+    }
+    const prevStamp = String(prev.updatedAt || prev.createdAt || '');
+    const nextStamp = String(item.updatedAt || item.createdAt || '');
+    if (prevStamp !== nextStamp) {
+      map.set(item.id, nextStamp >= prevStamp ? item : prev);
+      continue;
+    }
+    const prevRank = REQUEST_RANK[prev.status] ?? 0;
+    const nextRank = REQUEST_RANK[item.status] ?? 0;
+    if (nextRank !== prevRank) {
+      map.set(item.id, nextRank > prevRank ? item : prev);
+    } else {
+      map.set(item.id, String(item.createdAt || '') >= String(prev.createdAt || '') ? item : prev);
+    }
+  }
+  return [...map.values()].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+}
+
+function mergeFeedback(current, incoming) {
+  const map = new Map();
+  for (const item of [...(current || []), ...(incoming || [])]) {
+    if (!item?.id || !item?.body) continue;
+    const prev = map.get(item.id);
+    if (!prev || String(item.createdAt || '') >= String(prev.createdAt || '')) {
+      map.set(item.id, item);
+    }
+  }
+  return [...map.values()].sort(
+    (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || b.id.localeCompare(a.id)
+  );
+}
+
+function mergeRemovedStudents(a, b) {
+  const map = new Map();
+  for (const item of [...(a || []), ...(b || [])]) {
+    const id = String(item?.id || '').trim();
+    if (!id) continue;
+    const prev = map.get(id);
+    if (!prev || String(item.removedAt || '') >= String(prev.removedAt || '')) {
+      map.set(id, { ...item, id });
+    }
+  }
+  return [...map.values()];
+}
+
+function mergeStudio(current, incoming) {
+  if (!current) return incoming;
+  if (!incoming) return current;
+  const incomingNewer = (incoming.version || 0) >= (current.version || 0);
+  const removedClosureIds = mergeStringIds(current.removedClosureIds, incoming.removedClosureIds);
+  const removedOpenSlots = mergeStringIds(current.removedOpenSlots, incoming.removedOpenSlots);
+  const removedRequests = mergeStringIds(current.removedRequests, incoming.removedRequests);
+  const removedFeedback = mergeStringIds(current.removedFeedback, incoming.removedFeedback);
+  const removedStudents = mergeRemovedStudents(current.removedStudents, incoming.removedStudents);
+  const removedStudentIds = new Set(removedStudents.map((s) => s.id));
+
+  let students = mergeById(current.students, incoming.students, incomingNewer).filter(
+    (s) => s?.id && !removedStudentIds.has(s.id)
+  );
+  if (incomingNewer && Array.isArray(incoming.students) && incoming.students.length) {
+    const incomingIds = new Set(incoming.students.map((s) => s.id));
+    students = students.filter((s) => incomingIds.has(s.id));
+  }
+
+  const newer = incomingNewer ? incoming : current;
+  const accounts = mergeById(current.accounts, incoming.accounts, incomingNewer);
+
+  return {
+    version: Math.max(current.version || 0, incoming.version || 0),
+    accounts,
+    students,
+    closures: dropByIds(mergeById(current.closures, incoming.closures, incomingNewer), removedClosureIds),
+    openSlots: dropByIds(mergeById(current.openSlots, incoming.openSlots, incomingNewer), removedOpenSlots),
+    requests: dropByIds(mergeRequests(current.requests, incoming.requests), removedRequests),
+    announcements: mergeAnnouncements(current.announcements, incoming.announcements, incomingNewer),
+    feedback: dropByIds(mergeFeedback(current.feedback, incoming.feedback), removedFeedback),
+    removedFeedback,
+    removedRequests,
+    removedOpenSlots,
+    removedClosureIds,
+    removedStudents,
+    bank: newer.bank || current.bank || incoming.bank,
+    banks: Array.isArray(newer.banks) && newer.banks.length ? newer.banks : current.banks || incoming.banks || [],
+  };
+}
+
 function rentryText(data) {
   if (!data || typeof data !== 'object') return '';
   if (typeof data.content === 'string') return data.content;
   if (data.content && typeof data.content.text === 'string') return data.content.text;
   return '';
-}
-
-function gateOk(env, req, body) {
-  const expected = String(env.PUSH_GATE || '');
-  if (!expected) return false;
-  const header = req.headers.get('X-Push-Gate') || '';
-  const fromBody = body?.gate || '';
-  return header === expected || fromBody === expected;
 }
 
 async function fetchRentryStudio(env) {
@@ -131,20 +290,50 @@ async function fetchExtendsclass(env) {
   }
 }
 
-async function fetchStudio(env) {
+async function loadLegacyStudio(env) {
   const [ext, rentry] = await Promise.all([fetchExtendsclass(env), fetchRentryStudio(env)]);
-  if (ext && rentry) return (rentry.version || 0) >= (ext.version || 0) ? rentry : ext;
-  return ext || rentry;
+  if (ext && rentry) return mergeStudio(ext, rentry);
+  return rentry || ext || null;
 }
 
-async function fetchStudioSubs(env) {
-  const [ext, rentry] = await Promise.all([fetchExtendsclass(env), fetchRentryStudio(env)]);
-  return mergePushSubscriptions(ext?.pushSubscriptions, rentry?.pushSubscriptions);
+async function loadStudioFromKv(env) {
+  const kv = getKv(env);
+  if (!kv) return null;
+  const raw = await kv.get(STUDIO_KV_KEY);
+  if (raw) {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  // Auto-seed once from legacy Rentry/Extendsclass when KV is empty.
+  const legacy = await loadLegacyStudio(env);
+  if (legacy) {
+    const { pushSubscriptions, ...studioOnly } = legacy;
+    await kv.put(STUDIO_KV_KEY, JSON.stringify(studioOnly));
+    if (Array.isArray(pushSubscriptions) && pushSubscriptions.length) {
+      const existingSubs = await loadKvSubs(env);
+      const mergedSubs = mergePushSubscriptions(existingSubs, pushSubscriptions);
+      await kv.put(PUSH_KV_KEY, JSON.stringify(mergedSubs));
+    }
+    return studioOnly;
+  }
+  return null;
 }
 
-async function loadKv(env) {
-  if (!env.PUSH_SUBS) return [];
-  const raw = await env.PUSH_SUBS.get('list');
+async function saveStudioToKv(env, studio) {
+  const kv = getKv(env);
+  if (!kv) return false;
+  const { pushSubscriptions: _ignored, ...clean } = studio || {};
+  await kv.put(STUDIO_KV_KEY, JSON.stringify(clean));
+  return true;
+}
+
+async function loadKvSubs(env) {
+  const kv = getKv(env);
+  if (!kv) return [];
+  const raw = await kv.get(PUSH_KV_KEY);
   if (!raw) return [];
   try {
     return mergePushSubscriptions([], JSON.parse(raw));
@@ -154,31 +343,24 @@ async function loadKv(env) {
 }
 
 async function loadPushList(env) {
-  const [dedicated, studio] = await Promise.all([loadKv(env), fetchStudioSubs(env)]);
-  return mergePushSubscriptions(studio, dedicated);
-}
-
-async function writeStudioSubs(env, list) {
-  const studio = await fetchStudio(env);
-  if (!studio || typeof studio !== 'object' || Array.isArray(studio)) return false;
-  studio.pushSubscriptions = list;
-  const payload = JSON.stringify(studio);
-  const url = env.CLOUD_URL || 'https://extendsclass.com/api/json-storage/bin/ebefede';
-  if (payload.length > 90_000) return false;
-  const res = await fetch(url, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-    body: payload,
-  });
-  return res.ok;
-}
-
-async function saveDedicated(env, list) {
-  if (env.PUSH_SUBS) {
-    await env.PUSH_SUBS.put('list', JSON.stringify(list));
-    return true;
+  const kv = getKv(env);
+  if (kv) {
+    const subs = await loadKvSubs(env);
+    if (subs.length) return subs;
   }
-  return writeStudioSubs(env, list);
+  const [ext, rentry] = await Promise.all([fetchExtendsclass(env), fetchRentryStudio(env)]);
+  const seeded = mergePushSubscriptions(ext?.pushSubscriptions, rentry?.pushSubscriptions);
+  if (kv && seeded.length) {
+    await kv.put(PUSH_KV_KEY, JSON.stringify(seeded));
+  }
+  return seeded;
+}
+
+async function saveKvSubs(env, list) {
+  const kv = getKv(env);
+  if (!kv) return false;
+  await kv.put(PUSH_KV_KEY, JSON.stringify(list));
+  return true;
 }
 
 function vapid(env) {
@@ -197,15 +379,15 @@ function pushBody(payload) {
     notification: {
       title: payload.title || '쟝쟝',
       body: payload.body || '새 알림이 도착했습니다.',
-      icon: '/icon-192.png',
+      icon: '/calendar/icon-192.png',
     },
     data: {
       title: payload.title || '쟝쟝',
       body: payload.body || '새 알림이 도착했습니다.',
-      url: payload.url || '/',
+      url: payload.url || '/calendar/',
       tag: payload.tag || 'jyang-jyang-message',
     },
-    fcmOptions: { link: payload.url || '/' },
+    fcmOptions: { link: payload.url || '/calendar/' },
   });
 }
 
@@ -239,9 +421,9 @@ async function sendPush(env, targets, payload) {
     })
   );
   if (gone.length) {
-    const dedicated = await loadKv(env);
+    const dedicated = await loadKvSubs(env);
     const next = dedicated.filter((item) => !gone.includes(item.endpoint));
-    if (env.PUSH_SUBS && next.length !== dedicated.length) await saveDedicated(env, next);
+    if (next.length !== dedicated.length) await saveKvSubs(env, next);
   }
   return { sent, failed, gone };
 }
@@ -250,41 +432,62 @@ export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return cors();
     const url = new URL(req.url);
+    const kv = getKv(env);
+
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
-      return json(200, { ok: true, push: Boolean(vapid(env)) });
+      return json(200, { ok: true, push: Boolean(vapid(env)), kv: Boolean(kv) });
     }
     if (req.method === 'GET' && url.pathname === '/vapid') {
       return json(200, { publicKey: env.VAPID_PUBLIC_KEY || '', ready: Boolean(vapid(env)) });
     }
 
+    if (req.method === 'GET' && url.pathname === '/sync') {
+      if (!gateOk(env, req)) return json(403, { error: '인증 키가 올바르지 않습니다.' });
+      if (!kv) return json(500, { error: 'KV 바인딩(STUDIO_KV)이 설정되지 않았습니다.' });
+      const studio = await loadStudioFromKv(env);
+      return json(200, { ok: true, studio: studio || null });
+    }
+
     let body = {};
-    if (req.method === 'POST') {
+    if (req.method === 'POST' || req.method === 'PUT') {
       body = await req.json().catch(() => ({}));
     }
-    if (req.method === 'POST' && !gateOk(env, req, body)) {
-      return json(403, { error: '푸시 서버 키가 올바르지 않습니다.' });
+    if ((req.method === 'POST' || req.method === 'PUT') && !gateOk(env, req, body)) {
+      return json(403, { error: '푸시/동기화 서버 키가 올바르지 않습니다.' });
+    }
+
+    if (req.method === 'PUT' && url.pathname === '/sync') {
+      if (!kv) return json(500, { error: 'KV 바인딩(STUDIO_KV)이 설정되지 않았습니다.' });
+      const incoming = body?.studio && typeof body.studio === 'object' ? body.studio : body;
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+        return json(400, { error: '유효한 스튜디오 데이터가 아닙니다.' });
+      }
+      const current = await loadStudioFromKv(env);
+      const merged = mergeStudio(current, incoming);
+      await saveStudioToKv(env, merged);
+      return json(200, { ok: true, version: merged.version || 0, studio: merged });
     }
 
     if (req.method === 'POST' && url.pathname === '/subscribe') {
       const record = normalizePushSubscription({ ...body, updatedAt: new Date().toISOString() });
       if (!record || !record.uid) return json(400, { error: '이 브라우저의 푸시 구독을 저장하지 못했습니다.' });
-      const current = env.PUSH_SUBS ? await loadKv(env) : await fetchStudioSubs(env);
+      const current = await loadPushList(env);
       const next = mergePushSubscriptions(current, [record]);
-      const ok = env.PUSH_SUBS ? await saveDedicated(env, next) : await writeStudioSubs(env, next);
-      if (!ok) return json(502, { error: '푸시 구독을 클라우드에 저장하지 못했습니다.' });
-      return json(200, { ok: true, push: true });
+      const ok = await saveKvSubs(env, next);
+      if (!ok) return json(502, { error: '푸시 구독을 KV에 저장하지 못했습니다.' });
+      return json(200, { ok: true, push: true, total: next.length });
     }
 
     if (req.method === 'POST' && url.pathname === '/unsubscribe') {
       const endpoint = body.subscription?.endpoint || body.endpoint;
-      const current = env.PUSH_SUBS ? await loadKv(env) : await fetchStudioSubs(env);
+      const current = await loadPushList(env);
       const next = current.filter((item) => {
         if (endpoint && item.endpoint === endpoint) return false;
         if (body.uid && !endpoint && item.uid === body.uid) return false;
         return true;
       });
-      await saveDedicated(env, next);
-      return json(200, { ok: true });
+      await saveKvSubs(env, next);
+      return json(200, { ok: true, total: next.length });
     }
 
     if (req.method === 'POST' && url.pathname === '/test') {
@@ -295,7 +498,7 @@ export default {
       const result = await sendPush(env, targets, {
         title: '쟝쟝 알림 테스트',
         body: '앱을 닫아도 이 알림이 오면 맥이 꺼져 있어도 푸시가 연결된 것입니다.',
-        url: '/',
+        url: '/calendar/',
         tag: 'jyang-jyang-test',
       });
       if (!result.sent) {
@@ -303,6 +506,10 @@ export default {
           error: targets.length
             ? '푸시 서버가 이 기기로 보내지 못했습니다. 알림 켜기를 다시 눌러 주세요.'
             : '이 기기의 푸시 구독이 없습니다. 알림 켜기를 다시 눌러 주세요.',
+          matched: targets.length,
+          failed: result.failed,
+          gone: result.gone.length,
+          total: list.length,
         });
       }
       return json(200, {
@@ -328,7 +535,7 @@ export default {
       const result = await sendPush(env, targets, {
         title: body.title || '쟝쟝',
         body: body.body || '새 알림이 도착했습니다.',
-        url: body.url || '/',
+        url: body.url || '/calendar/',
         tag: body.tag || 'jyang-jyang-message',
       });
       return json(200, {

@@ -3,6 +3,11 @@ main = "src/index.js"
 compatibility_date = "2024-09-23"
 account_id = "2c2f2a2498d3137fd232a59b44c298c1"
 
+# 1. `npx wrangler kv namespace create STUDIO_KV` 실행 후 발급된 id를 아래에 넣으세요.
+[[kv_namespaces]]
+binding = "STUDIO_KV"
+id = "REPLACE_WITH_STUDIO_KV_ID"
+
 [vars]
 SITE = ""
 VAPID_SUBJECT = "mailto:tel9327@gmail.com"

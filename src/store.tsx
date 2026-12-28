@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState, Platform } from 'react-native';
 import {
   createUserWithEmailAndPassword,
   deleteUser,
@@ -77,7 +78,7 @@ import {
   notifyOpenSlotStudents,
   notifyRemotePush,
 } from './pushNotify';
-import { mergePushSubscriptions } from './pushStore';
+import { mergePushSubscriptions, type PushSubscriptionRecord } from './pushStore';
 import { applyRemoveStudent, requestsForLiveStudents } from './studentRoster';
 import { sendCloudPush } from './cloudPush';
 import { enableWebPush, showWebPushTest, type WebPushResult } from './webPush';
@@ -238,7 +239,12 @@ type Store = {
   requestMakeup: (slotId: string, sessionId: string) => Promise<void>;
   changeMakeup: (requestId: string, slotId: string, sessionId: string) => Promise<void>;
   withdrawMakeup: (requestId: string) => Promise<void>;
-  sendAnnouncement: (input: { title: string; body: string; studentIds: string[]; expiresOn: string }) => Promise<number>;
+  sendAnnouncement: (input: {
+    title: string;
+    body: string;
+    studentIds: string[];
+    expiresOn: string;
+  }) => Promise<{ sent: number; failed: number; gone: number; matched: number; total: number }>;
   removeAnnouncement: (id: string) => Promise<void>;
   sendFeedback: (body: string) => Promise<void>;
   removeFeedback: (id: string) => Promise<void>;
@@ -1030,6 +1036,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let unsub = () => {};
     let poll: ReturnType<typeof setInterval> | undefined;
     let cloudPoll: ReturnType<typeof setInterval> | undefined;
+    let removeForeground: (() => void) | undefined;
     (async () => {
       if (firebaseOn) {
         setSyncMode('firebase');
@@ -1107,6 +1114,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             void applyCloudIfNewer(sessionUidRef.current);
           })();
         }, 4000);
+
+        const refreshFromCloud = () => {
+          if (writeLockRef.current) return;
+          if (dirtyRef.current) {
+            void pushCloudSnapshot();
+            return;
+          }
+          void applyCloudIfNewer(sessionUidRef.current);
+        };
+
+        if (Platform.OS === 'web' && typeof document !== 'undefined' && typeof window !== 'undefined') {
+          const onVis = () => {
+            if (document.visibilityState === 'visible') refreshFromCloud();
+          };
+          document.addEventListener('visibilitychange', onVis);
+          window.addEventListener('focus', refreshFromCloud);
+          removeForeground = () => {
+            document.removeEventListener('visibilitychange', onVis);
+            window.removeEventListener('focus', refreshFromCloud);
+          };
+        } else {
+          const sub = AppState.addEventListener('change', (state) => {
+            if (state === 'active') refreshFromCloud();
+          });
+          removeForeground = () => sub.remove();
+        }
       }
 
       if (!isHubDisabledOnPage()) {
@@ -1124,6 +1157,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (poll) clearInterval(poll);
       if (cloudPoll) clearInterval(cloudPoll);
       if (hubPollRef.current) clearInterval(hubPollRef.current);
+      if (removeForeground) removeForeground();
     };
   }, [firebaseOn]);
 
@@ -2630,10 +2664,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           url: serviceWorkerScope,
           tag: `announcement-${item.id}`,
         });
-        return result.sent;
+        return result;
       } catch (err) {
         console.error('[sendAnnouncement] sendCloudPush failed:', err);
-        return 0;
+        return { sent: 0, failed: 0, gone: 0, matched: 0, total: 0 };
       }
     },
     async removeAnnouncement(id) {
@@ -3070,7 +3104,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await rememberLogin({ role: 'instructor', name: next });
     },
     async persistPushSubscription(record) {
-      if (!user) return;
+      if (!user || !hubBase.current) return;
       await persistShared({ pushSubscriptions: [record] });
     },
     async registerWebPush() {
@@ -3081,7 +3115,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         role: user.role,
         studentId: user.studentId,
         persistSubscription: async (record) => {
-          await persistShared({ pushSubscriptions: [record] });
+          if (hubBase.current) await persistShared({ pushSubscriptions: [record] });
         },
       });
     },
