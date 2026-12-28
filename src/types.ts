@@ -109,6 +109,7 @@ export type OpenSlot = {
   startTime: string;
   endTime: string;
   note: string;
+  allowedStudentIds?: string[];
 };
 
 export type MakeupRequestStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn';

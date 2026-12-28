@@ -95,6 +95,8 @@ import {
   generatePack,
   insertSessionAfter,
   isPublicClosure,
+  isSlotBypassingMakeupLock,
+  isStudentAllowedForSlot,
   nextOnWeekday,
   nid as makeId,
   normalizeStudent,
@@ -2535,7 +2537,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     async addOpenSlot(input) {
       requireInstructor();
-      const item: OpenSlot = { ...input, id: nid() };
+      const allowed = Array.isArray(input.allowedStudentIds)
+        ? [...new Set(input.allowedStudentIds.map((id) => String(id || '').trim()).filter(Boolean))]
+        : [];
+      const item: OpenSlot = {
+        ...input,
+        id: nid(),
+        ...(allowed.length ? { allowedStudentIds: allowed } : {}),
+      };
+      if (!allowed.length) delete item.allowedStudentIds;
       if (firebaseOn) {
         await setDoc(doc(db!, 'openSlots', item.id), item);
       } else {
@@ -2564,10 +2574,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const slot = openSlots.find((s) => s.id === slotId);
       const session = st.sessions.find((s) => s.id === sessionId);
       if (!slot) throw new Error('보강 가능 시간을 찾을 수 없습니다.');
+      if (!isStudentAllowedForSlot(slot, st.id)) throw new Error('신청 대상이 아닌 보강 시간입니다.');
       if (!session) throw new Error('바꿀 레슨 회차를 찾을 수 없습니다.');
       if (session.status === 'cancelled') throw new Error('휴강 회차는 보강으로 바꿀 수 없습니다.');
       if (session.status === 'attended') throw new Error('이미 출석한 회차는 보강으로 바꿀 수 없습니다.');
-      const blocked = makeupRequestBlockReason(session, slot.date);
+      const bypassLock = isSlotBypassingMakeupLock(slot, st.id);
+      const blocked = makeupRequestBlockReason(session, slot.date, undefined, bypassLock);
       if (blocked) throw new Error(blocked);
       const open = findReusableMakeup(requests, st.id, session.id);
       if (open) {
@@ -2642,10 +2654,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const slot = openSlots.find((s) => s.id === slotId);
       const session = st.sessions.find((s) => s.id === sessionId);
       if (!slot) throw new Error('보강 가능 시간을 찾을 수 없습니다.');
+      if (!isStudentAllowedForSlot(slot, st.id)) throw new Error('신청 대상이 아닌 보강 시간입니다.');
       if (!session) throw new Error('바꿀 레슨 회차를 찾을 수 없습니다.');
       if (session.status === 'cancelled') throw new Error('휴강 회차는 보강으로 바꿀 수 없습니다.');
       if (session.status === 'attended') throw new Error('이미 출석한 회차는 보강으로 바꿀 수 없습니다.');
-      const blocked = makeupRequestBlockReason(session, slot.date);
+      const bypassLock = isSlotBypassingMakeupLock(slot, st.id);
+      const blocked = makeupRequestBlockReason(session, slot.date, undefined, bypassLock);
       if (blocked) throw new Error(blocked);
       if (firebaseOn) {
         const req = requests.find((r) => r.id === requestId);

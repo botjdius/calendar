@@ -36,6 +36,8 @@ import {
   applyAttendance,
   applyLessonSetup,
   isPublicClosure,
+  isSlotBypassingMakeupLock,
+  isStudentAllowedForSlot,
   makeupRequestBlockReason,
   nid as makeId,
   openSlotWhenLabel,
@@ -168,7 +170,7 @@ function notifyStudent(studentId, payload) {
 }
 
 function notifyOpenSlotStudents(slot) {
-  const eligible = studentsEligibleForOpenSlot(state.students, slot.date);
+  const eligible = studentsEligibleForOpenSlot(state.students, slot);
   if (!eligible.length) return;
   const ids = new Set(eligible.map((student) => student.id));
   const uids = new Set(eligible.map((student) => student.linkedUid || studentUid(student.id)).filter(Boolean));
@@ -428,7 +430,7 @@ function viewFor(uid) {
     closures: state.closures.filter(isPublicClosure),
     removedClosureIds: state.removedClosureIds || [],
     openSlots: dropRemovedOpenSlots(state.openSlots || [], state.removedOpenSlots).filter(
-      (slot) => !claimed.has(slot.id)
+      (slot) => !claimed.has(slot.id) && (!slot.allowedStudentIds?.length || slot.allowedStudentIds.some((id) => myIds.has(id)))
     ),
     requests: (state.requests || []).filter((r) => myIds.has(r.studentId)),
     announcements: announcementsForStudent(state.announcements, acc.studentId || mine[0]?.id),
@@ -973,12 +975,16 @@ const server = createServer(async (req, res) => {
           send(res, 400, { error: '날짜와 시작 시간을 넣으세요.' });
           return;
         }
+        const allowed = Array.isArray(body.allowedStudentIds)
+          ? [...new Set(body.allowedStudentIds.map((id) => String(id || '').trim()).filter(Boolean))]
+          : [];
         const slot = {
           id: nid(),
           date: String(body.date),
           startTime: String(body.startTime || '').trim(),
           endTime: String(body.endTime || '').trim(),
           note: String(body.note || '').trim(),
+          ...(allowed.length ? { allowedStudentIds: allowed } : {}),
         };
         state.openSlots = [slot, ...(state.openSlots || [])];
         bump();
@@ -1239,6 +1245,10 @@ const server = createServer(async (req, res) => {
           send(res, 400, { error: '보강 가능 시간을 찾을 수 없습니다.' });
           return;
         }
+        if (!isStudentAllowedForSlot(slot, card.id)) {
+          send(res, 403, { error: '신청 대상이 아닌 보강 시간입니다.' });
+          return;
+        }
         if (!session) {
           send(res, 400, { error: '바꿀 레슨 회차를 찾을 수 없습니다.' });
           return;
@@ -1251,7 +1261,8 @@ const server = createServer(async (req, res) => {
           send(res, 400, { error: '이미 출석한 회차는 보강으로 바꿀 수 없습니다.' });
           return;
         }
-        const blocked = makeupRequestBlockReason(session, slot.date);
+        const bypassLock = isSlotBypassingMakeupLock(slot, card.id);
+        const blocked = makeupRequestBlockReason(session, slot.date, undefined, bypassLock);
         if (blocked) {
           send(res, 400, { error: blocked });
           return;
@@ -1325,7 +1336,12 @@ const server = createServer(async (req, res) => {
               send(res, 400, { error: '바꿀 레슨 또는 시간을 찾을 수 없습니다.' });
               return;
             }
-            const blocked = makeupRequestBlockReason(session, slot.date);
+            if (!isStudentAllowedForSlot(slot, card.id)) {
+              send(res, 403, { error: '신청 대상이 아닌 보강 시간입니다.' });
+              return;
+            }
+            const bypassLock = isSlotBypassingMakeupLock(slot, card.id);
+            const blocked = makeupRequestBlockReason(session, slot.date, undefined, bypassLock);
             if (blocked) {
               send(res, 400, { error: blocked });
               return;

@@ -154,8 +154,8 @@ export default function StudentHome() {
             {(() => {
               const mine = requests.find((r) => r.sessionId === session.id && isActiveMakeup(r));
               const locked = makeupRequestLocked(session.date);
-              const canAsk = canRequestMakeupForSession(session);
-              const sessionSlots = slotsForSessionMakeup(openSlots, session);
+              const sessionSlots = slotsForSessionMakeup(openSlots, session, undefined, student.id);
+              const canAsk = canRequestMakeupForSession(session, undefined, sessionSlots.length > 0);
               if (session.status === 'attended') return null;
               if (mine) {
                 return (
@@ -169,7 +169,7 @@ export default function StudentHome() {
                   />
                 );
               }
-              if (locked) {
+              if (locked && sessionSlots.length === 0) {
                 return (
                   <Text style={{ color: colors.muted, fontWeight: '700', marginTop: 10 }}>
                     레슨 3일 전부터는 보강 신청을 할 수 없습니다.

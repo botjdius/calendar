@@ -54,10 +54,10 @@ export function openSlotStudentsPush(
 }
 
 export function notifyOpenSlotStudents(
-  slot: Pick<OpenSlot, 'id' | 'date' | 'startTime' | 'endTime'>,
+  slot: Pick<OpenSlot, 'id' | 'date' | 'startTime' | 'endTime' | 'allowedStudentIds'>,
   students: Pick<Student, 'id' | 'sessions' | 'linkedUid'>[]
 ) {
-  const eligible = studentsEligibleForOpenSlot(students, slot.date);
+  const eligible = studentsEligibleForOpenSlot(students, slot);
   if (!eligible.length) return;
   const shared = openSlotStudentsPush(slot, eligible);
   for (const student of eligible) {

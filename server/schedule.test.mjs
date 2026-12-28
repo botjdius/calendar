@@ -10,6 +10,8 @@ import {
   isClosureActive,
   isPublicClosure,
   isPublicHolidayDate,
+  isSlotBypassingMakeupLock,
+  isStudentAllowedForSlot,
   lessonCheckHolidayDays,
   lessonCheckPayNotes,
   sortSessions,
@@ -29,6 +31,7 @@ import {
   normalizeTime,
   slotInMakeupWindow,
   slotsForSessionMakeup,
+  slotsForStudentMakeup,
   studentsEligibleForOpenSlot,
   openSlotWhenLabel,
   splitSessionsAroundToday,
@@ -36,6 +39,7 @@ import {
   upsertPayment,
   applyAttendance,
 } from './lib.mjs';
+import { mergeStudio } from './cloud.mjs';
 
 function sess(id, date, status = 'pending', pack = 0) {
   return { id, cycle: 1, pack, status, date, time: '14:00', makeup: null, note: '', studentNote: '', attachments: [] };
@@ -841,5 +845,69 @@ assert.ok(
   !withEarlyClosure.sessions.some((s) => s.status === 'cancelled' && s.date === '2026-09-02'),
   'no synthetic holiday hold before the first scheduled lesson'
 );
+
+// Targeted open slots: visibility, notification eligibility, 3-day lock bypass, and merge preservation
+{
+  const today = '2026-09-14'; // 2 days before 2026-09-16 (within 3-day lock)
+  const lockedSess = { ...sess('s-lock', '2026-09-16'), cycle: 1 };
+  const unlockedSess = { ...sess('s-open', '2026-09-25'), cycle: 2 };
+  const s1 = { id: 'st-target', name: '타겟', linkedUid: 'u1', sessions: [lockedSess] };
+  const s2 = { id: 'st-other', name: '일반', linkedUid: 'u2', sessions: [lockedSess] };
+  const s3 = { id: 'st-future', name: '여유', linkedUid: 'u3', sessions: [unlockedSess] };
+
+  const publicSlot = { id: 'slot-pub', date: '2026-09-18', startTime: '10:00', endTime: '11:00', note: '' };
+  const targetedSlot = {
+    id: 'slot-tgt',
+    date: '2026-09-18',
+    startTime: '12:00',
+    endTime: '13:00',
+    note: '',
+    allowedStudentIds: ['st-target'],
+  };
+
+  assert.equal(isStudentAllowedForSlot(publicSlot, 'st-other'), true);
+  assert.equal(isSlotBypassingMakeupLock(publicSlot, 'st-other'), false);
+  assert.equal(isStudentAllowedForSlot(targetedSlot, 'st-target'), true);
+  assert.equal(isStudentAllowedForSlot(targetedSlot, 'st-other'), false);
+  assert.equal(isSlotBypassingMakeupLock(targetedSlot, 'st-target'), true);
+  assert.equal(isSlotBypassingMakeupLock(targetedSlot, 'st-other'), false);
+
+  // Public slot obeys 3-day lock (s1/s2 blocked), targeted slot bypasses 3-day lock ONLY for st-target
+  assert.deepEqual(
+    slotsForStudentMakeup([publicSlot, targetedSlot], s1.sessions, today, s1.id).map((s) => s.id),
+    ['slot-tgt']
+  );
+  assert.deepEqual(
+    slotsForStudentMakeup([publicSlot, targetedSlot], s2.sessions, today, s2.id).map((s) => s.id),
+    []
+  );
+  assert.deepEqual(
+    slotsForSessionMakeup([publicSlot, targetedSlot], lockedSess, today, s1.id).map((s) => s.id),
+    ['slot-tgt']
+  );
+  assert.deepEqual(
+    slotsForSessionMakeup([publicSlot, targetedSlot], lockedSess, today, s2.id).map((s) => s.id),
+    []
+  );
+  assert.equal(makeupRequestBlockReason(lockedSess, targetedSlot.date, today, false), '레슨 3일 전부터는 보강 신청을 할 수 없습니다.');
+  assert.equal(makeupRequestBlockReason(lockedSess, targetedSlot.date, today, isSlotBypassingMakeupLock(targetedSlot, s1.id)), '');
+
+  // Notification filtering: targeted slot notifies only st-target, public slot notifies only st-future (not locked s1/s2)
+  assert.deepEqual(
+    studentsEligibleForOpenSlot([s1, s2, s3], targetedSlot, today).map((s) => s.id),
+    ['st-target']
+  );
+  assert.deepEqual(
+    studentsEligibleForOpenSlot([s1, s2, s3], publicSlot, today).map((s) => s.id),
+    ['st-future']
+  );
+
+  // mergeStudio preserves allowedStudentIds on openSlots
+  const merged = mergeStudio(
+    { version: 1, accounts: [], students: [], closures: [], openSlots: [] },
+    { version: 2, accounts: [], students: [], closures: [], openSlots: [targetedSlot] }
+  );
+  assert.deepEqual(merged.openSlots[0].allowedStudentIds, ['st-target']);
+}
 
 console.log('schedule tests ok');

@@ -26,7 +26,7 @@ export function StudentMakeupActions({
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const intent = makeupIntent(request);
-  const slots = slotsForSessionMakeup(openSlots, session);
+  const slots = slotsForSessionMakeup(openSlots, session, undefined, request.studentId);
   const immediate = request.status === 'pending' && intent === 'apply';
   const waitingChange = request.status === 'pending' && (intent === 'withdraw' || intent === 'change');
   const accepted = request.status === 'accepted';

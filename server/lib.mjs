@@ -624,40 +624,57 @@ export function makeupRequestLocked(sessionDate, today = todayIso()) {
   return today >= addDays(sessionDate, -MAKEUP_LOCK_DAYS);
 }
 
-export function canRequestMakeupForSession(session, today = todayIso()) {
+export function isStudentAllowedForSlot(slot, studentId) {
+  const allowed = slot?.allowedStudentIds;
+  if (!Array.isArray(allowed) || allowed.length === 0) return true;
+  if (!studentId) return false;
+  return allowed.includes(studentId);
+}
+
+export function isSlotBypassingMakeupLock(slot, studentId) {
+  const allowed = slot?.allowedStudentIds;
+  if (!Array.isArray(allowed) || allowed.length === 0 || !studentId) return false;
+  return allowed.includes(studentId);
+}
+
+export function canRequestMakeupForSession(session, today = todayIso(), bypassLock = false) {
   if (!session?.date) return false;
   if (isHolidaySession(session)) return false;
   if (session.status === 'attended') return false;
-  if (makeupRequestLocked(session.date, today)) return false;
+  if (!bypassLock && makeupRequestLocked(session.date, today)) return false;
   return true;
 }
 
-export function makeupRequestBlockReason(session, slotDate, today = todayIso()) {
+export function makeupRequestBlockReason(session, slotDate, today = todayIso(), bypassLock = false) {
   if (!session) return '바꿀 레슨 회차를 찾을 수 없습니다.';
   if (isHolidaySession(session)) return '휴강 회차는 보강으로 바꿀 수 없습니다.';
   if (session.status === 'attended') return '이미 출석한 회차는 보강으로 바꿀 수 없습니다.';
-  if (makeupRequestLocked(session.date, today)) return '레슨 3일 전부터는 보강 신청을 할 수 없습니다.';
+  if (!bypassLock && makeupRequestLocked(session.date, today)) return '레슨 3일 전부터는 보강 신청을 할 수 없습니다.';
   if (slotDate && !slotInMakeupWindow(slotDate, session.date)) {
     return '이 시간은 해당 레슨일 기준 앞뒤 1주 안의 보강 시간이 아닙니다.';
   }
   return '';
 }
 
-export function eligibleMakeupSessions(sessions, today = todayIso()) {
+export function eligibleMakeupSessions(sessions, today = todayIso(), bypassLock = false) {
   return (sessions || [])
-    .filter((s) => canRequestMakeupForSession(s, today))
+    .filter((s) => canRequestMakeupForSession(s, today, bypassLock))
     .sort(
       (a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time || '').localeCompare(String(b.time || ''))
     );
 }
 
-export function sessionsForMakeupSlot(sessions, slotDate, today = todayIso()) {
-  return eligibleMakeupSessions(sessions, today).filter((s) => slotInMakeupWindow(slotDate, s.date));
+export function sessionsForMakeupSlot(sessions, slotOrDate, today = todayIso(), studentId) {
+  const slotDate = typeof slotOrDate === 'string' ? slotOrDate : slotOrDate?.date || '';
+  const slot = typeof slotOrDate === 'string' ? undefined : slotOrDate;
+  if (slot && studentId && !isStudentAllowedForSlot(slot, studentId)) return [];
+  const bypassLock = isSlotBypassingMakeupLock(slot, studentId);
+  return eligibleMakeupSessions(sessions, today, bypassLock).filter((s) => slotInMakeupWindow(slotDate, s.date));
 }
 
-export function studentsEligibleForOpenSlot(students, slotDate, today = todayIso()) {
+export function studentsEligibleForOpenSlot(students, slotOrDate, today = todayIso()) {
   return (students || []).filter(
-    (student) => sessionsForMakeupSlot(student.sessions || [], slotDate, today).length > 0
+    (student) => sessionsForMakeupSlot(student.sessions || [], slotOrDate, today, student.id).length > 0
   );
 }
 
@@ -671,14 +688,24 @@ export function openSlotWhenLabel(slot) {
   return [day, time].filter(Boolean).join(' ');
 }
 
-export function slotsForStudentMakeup(openSlots, sessions, today = todayIso()) {
-  const eligible = eligibleMakeupSessions(sessions, today);
-  return (openSlots || []).filter((slot) => eligible.some((s) => slotInMakeupWindow(slot.date, s.date)));
+export function slotsForStudentMakeup(openSlots, sessions, today = todayIso(), studentId) {
+  const eligibleNormal = eligibleMakeupSessions(sessions, today, false);
+  const eligibleBypass = eligibleMakeupSessions(sessions, today, true);
+  return (openSlots || []).filter((slot) => {
+    if (studentId && !isStudentAllowedForSlot(slot, studentId)) return false;
+    const eligible = isSlotBypassingMakeupLock(slot, studentId) ? eligibleBypass : eligibleNormal;
+    return eligible.some((s) => slotInMakeupWindow(slot.date, s.date));
+  });
 }
 
-export function slotsForSessionMakeup(openSlots, session, today = todayIso()) {
-  if (!canRequestMakeupForSession(session, today)) return [];
-  return (openSlots || []).filter((slot) => slotInMakeupWindow(slot.date, session.date));
+export function slotsForSessionMakeup(openSlots, session, today = todayIso(), studentId) {
+  if (!canRequestMakeupForSession(session, today, true)) return [];
+  const locked = makeupRequestLocked(session.date, today);
+  return (openSlots || []).filter((slot) => {
+    if (studentId && !isStudentAllowedForSlot(slot, studentId)) return false;
+    if (locked && !isSlotBypassingMakeupLock(slot, studentId)) return false;
+    return slotInMakeupWindow(slot.date, session.date);
+  });
 }
 
 export function applyMakeupReplacement(student, sessionId, makeup, _closures = []) {

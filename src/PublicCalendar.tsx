@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { DateField, MonthCal, TimeField, timeLabel, type CalMark } from './MonthCal';
 import { instructorMakeupEntries } from './makeup';
 import { addDays, closureCovers, closureEnd, eachDay, formatTime12, isClosureActive, isPublicClosure, parseIso, sessionsForMakeupSlot, slotsForStudentMakeup, todayIso, WEEKDAYS } from './schedule';
-import { colors } from './theme';
+import { colors, radius } from './theme';
 import type { Closure, MakeupRequest, OpenSlot, Student } from './types';
 import { isActiveMakeup, studentRequestLabel } from './makeup';
 import { MakeupReview } from './MakeupReview';
@@ -36,7 +36,7 @@ export function PublicCalendar({
   instructor?: boolean;
   onAddClosure?: (input: { date: string; endDate?: string; time: string; reason: string; scope: 'all' }) => Promise<void>;
   onRemoveClosure?: (id: string) => Promise<void>;
-  onAddSlot?: (input: { date: string; startTime: string; endTime: string; note: string }) => Promise<void>;
+  onAddSlot?: (input: { date: string; startTime: string; endTime: string; note: string; allowedStudentIds?: string[] }) => Promise<void>;
   onRemoveSlot?: (id: string) => Promise<void>;
   onRequestMakeup?: (slotId: string, sessionId: string) => Promise<void>;
   onChangeMakeup?: (requestId: string, slotId: string, sessionId: string) => Promise<void>;
@@ -55,14 +55,23 @@ export function PublicCalendar({
   const [startTime, setStartTime] = useState('10:00');
   const [endTime, setEndTime] = useState('11:00');
   const [note, setNote] = useState('');
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [saving, setSaving] = useState('');
   const [pickingSlotId, setPickingSlotId] = useState('');
   const [requestError, setRequestError] = useState('');
+  const sortedStudents = useMemo(
+    () => [...students].sort((a, b) => a.name.localeCompare(b.name, 'ko')),
+    [students]
+  );
+  const studentNameMap = useMemo(
+    () => new Map(students.map((s) => [s.id, s.name])),
+    [students]
+  );
   const myRequests = requests.filter((r) => !myStudent || r.studentId === myStudent.id);
   const visibleSlots = useMemo(() => {
     if (instructor) return openSlots;
     if (!myStudent) return [] as OpenSlot[];
-    const windowedIds = new Set(slotsForStudentMakeup(openSlots, myStudent.sessions).map((s) => s.id));
+    const windowedIds = new Set(slotsForStudentMakeup(openSlots, myStudent.sessions, undefined, myStudent.id).map((s) => s.id));
     const fromRequests = openSlots.filter((s) =>
       myRequests.some((r) => r.slotId === s.id && r.status === 'pending')
     );
@@ -175,10 +184,10 @@ export function PublicCalendar({
           pickingSlotId === slot.id ? (
             <View>
               <Text style={{ color: colors.muted, marginBottom: 6 }}>바꿀 기존 레슨을 고르세요.</Text>
-              {sessionsForMakeupSlot(myStudent?.sessions || [], slot.date).length === 0 ? (
+              {sessionsForMakeupSlot(myStudent?.sessions || [], slot, undefined, myStudent?.id).length === 0 ? (
                 <Text style={{ color: colors.wine, fontWeight: '700' }}>이 시간에 바꿀 수 있는 내 레슨이 없습니다.</Text>
               ) : (
-                sessionsForMakeupSlot(myStudent?.sessions || [], slot.date).map((session) => (
+                sessionsForMakeupSlot(myStudent?.sessions || [], slot, undefined, myStudent?.id).map((session) => (
                   <Button
                     key={session.id}
                     tone="clay"
@@ -347,17 +356,27 @@ export function PublicCalendar({
               <Text style={{ color: colors.blue, fontWeight: '700' }}>{row.label}</Text>
             </Pressable>
           ))}
-          {daySlots.map((s) => (
-            <View key={s.id} style={{ marginTop: 8 }}>
-              <Text style={{ color: colors.moss, fontWeight: '700' }}>
-                보강 가능 {formatTime12(s.startTime)}–{formatTime12(s.endTime)} {s.note}
-              </Text>
-              <SlotActions slot={s} />
-              {instructor && onRemoveSlot ? (
-                <Button tone="ghost" label="빈 시간 삭제" onPress={() => onRemoveSlot(s.id)} />
-              ) : null}
-            </View>
-          ))}
+          {daySlots.map((s) => {
+            const targetNames = (s.allowedStudentIds || [])
+              .map((id) => studentNameMap.get(id))
+              .filter((name): name is string => Boolean(name));
+            return (
+              <View key={s.id} style={{ marginTop: 8 }}>
+                <Text style={{ color: colors.moss, fontWeight: '700' }}>
+                  보강 가능 {formatTime12(s.startTime)}–{formatTime12(s.endTime)} {s.note}
+                </Text>
+                {instructor && targetNames.length > 0 ? (
+                  <Text style={{ color: colors.muted, fontSize: 12, fontWeight: '600', marginTop: 2 }}>
+                    대상: {targetNames.join(', ')} (3일 전 제한 해제)
+                  </Text>
+                ) : null}
+                <SlotActions slot={s} />
+                {instructor && onRemoveSlot ? (
+                  <Button tone="ghost" label="빈 시간 삭제" onPress={() => onRemoveSlot(s.id)} />
+                ) : null}
+              </View>
+            );
+          })}
         </Card>
       ) : null}
 
@@ -402,6 +421,50 @@ export function PublicCalendar({
             <TimeField label="시작" value={startTime} onChange={setStartTime} />
             <TimeField label="끝" value={endTime} onChange={setEndTime} />
             <Field label="메모" value={note} onChangeText={setNote} placeholder="보강 가능" />
+            {sortedStudents.length > 0 ? (
+              <View style={{ marginBottom: 12 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <Text style={{ color: colors.muted, fontSize: 13, fontWeight: '600' }}>보강 대상 레슨생 (선택)</Text>
+                  {selectedStudentIds.length > 0 ? (
+                    <Pressable onPress={() => setSelectedStudentIds([])}>
+                      <Text style={{ color: colors.pine, fontSize: 12, fontWeight: '700' }}>전체 공개로 초기화</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {sortedStudents.map((st) => {
+                    const active = selectedStudentIds.includes(st.id);
+                    return (
+                      <Pressable
+                        key={st.id}
+                        onPress={() =>
+                          setSelectedStudentIds((prev) =>
+                            prev.includes(st.id) ? prev.filter((id) => id !== st.id) : [...prev, st.id]
+                          )
+                        }
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 7,
+                          borderRadius: radius.sm,
+                          borderWidth: 1,
+                          borderColor: active ? colors.pine : colors.line,
+                          backgroundColor: active ? colors.pine : colors.paper,
+                        }}
+                      >
+                        <Text style={{ color: active ? colors.onAccent : colors.ink, fontSize: 13, fontWeight: '700' }}>
+                          {active ? `✓ ${st.name}` : st.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={{ color: colors.muted, fontSize: 12, marginTop: 6 }}>
+                  {selectedStudentIds.length > 0
+                    ? `선택한 ${selectedStudentIds.length}명에게만 노출·알림 (3일 전 신청 제한 해제)`
+                    : '선택하지 않으면 전체 레슨생에게 공개됩니다.'}
+                </Text>
+              </View>
+            ) : null}
             <Button
               label={saving === 'slot' ? '저장 중' : '빈 시간 올리기'}
               disabled={saving === 'slot'}
@@ -414,10 +477,12 @@ export function PublicCalendar({
                     startTime: startTime.trim(),
                     endTime: endTime.trim(),
                     note: note.trim(),
+                    ...(selectedStudentIds.length ? { allowedStudentIds: selectedStudentIds } : {}),
                   });
                   setStartTime('');
                   setEndTime('');
                   setNote('');
+                  setSelectedStudentIds([]);
                 } finally {
                   setSaving('');
                 }
