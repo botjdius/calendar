@@ -3,8 +3,6 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const webpush = require('web-push');
 
-const SITE = 'https://jyangjyang.surge.sh';
-
 function ensureVapid() {
   if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) return;
   if (process.env.EXPO_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
@@ -23,7 +21,7 @@ function vapidDetails() {
   return {
     publicKey,
     privateKey,
-    subject: process.env.VAPID_SUBJECT || 'https://jyangjyang.surge.sh',
+    subject: process.env.VAPID_SUBJECT || 'mailto:tel9327@gmail.com',
   };
 }
 
@@ -85,7 +83,7 @@ export async function sendPushTo(list, matcher, payload) {
       url: payload.url || '/',
       tag: payload.tag || 'jyang-jyang-message',
     },
-    fcmOptions: { link: payload.url ? `${SITE}${payload.url}` : SITE },
+    fcmOptions: { link: payload.url || '/' },
   });
 
   const gone = [];

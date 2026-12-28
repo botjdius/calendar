@@ -101,7 +101,7 @@ function normName(name) {
 
 let state = load();
 let publicBase = String(process.env.JYANG_PUBLIC_URL || '').replace(/\/$/, '');
-const SITE_PUBLIC = 'https://jyangjyang.surge.sh';
+const SITE_PUBLIC = '';
 
 function cloudPublicUrl() {
   if (publicBase && !/trycloudflare\.com/i.test(publicBase)) return publicBase;
@@ -514,7 +514,6 @@ function proxyExpo(req, res) {
       res.end();
       return;
     }
-    const site = 'https://jyangjyang.surge.sh';
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -526,7 +525,7 @@ function proxyExpo(req, res) {
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif;background:#F3EDE3;color:#1F1A16;padding:28px;line-height:1.6">
   <h1 style="margin:0 0 12px">쟝쟝</h1>
   <p>이 주소는 지금 맥 앱이 꺼져 있어서 열리지 않습니다. 아래 공개 주소로 들어가 주세요.</p>
-  <p><a href="${site}/teach">강사 로그인</a> · <a href="${site}/enter">레슨생 로그인</a></p>
+  <p><a href="/teach">강사 로그인</a> · <a href="/enter">레슨생 로그인</a></p>
 </body>`);
   });
   req.pipe(up);
@@ -549,7 +548,7 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && url.pathname === '/health') {
       const ips = lanIps();
-      const publicUrls = [...new Set([publicBase, 'https://jyangjyang.surge.sh'].filter(Boolean))];
+      const publicUrls = [...new Set([publicBase].filter(Boolean))];
       send(res, 200, {
         ok: true,
         version: state.version,

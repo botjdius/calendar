@@ -1,7 +1,5 @@
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 
-const SITE = 'https://jyangjyang.surge.sh';
-
 function corsHeaders() {
   return {
     'Access-Control-Allow-Origin': '*',
@@ -188,7 +186,7 @@ function vapid(env) {
   const privateKey = env.VAPID_PRIVATE_KEY || '';
   if (!publicKey || !privateKey) return null;
   return {
-    subject: 'https://jyangjyang.surge.sh',
+    subject: env.VAPID_SUBJECT || 'mailto:tel9327@gmail.com',
     publicKey,
     privateKey,
   };
@@ -207,7 +205,7 @@ function pushBody(payload) {
       url: payload.url || '/',
       tag: payload.tag || 'jyang-jyang-message',
     },
-    fcmOptions: { link: payload.url ? `${SITE}${payload.url}` : SITE },
+    fcmOptions: { link: payload.url || '/' },
   });
 }
 

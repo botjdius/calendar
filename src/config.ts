@@ -48,8 +48,11 @@ export const pushUrl = (
 ).replace(/\/$/, '');
 export const pushGate = process.env.EXPO_PUBLIC_PUSH_GATE || DEFAULT_PUSH_GATE;
 
+const webOrigin =
+  typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+
 export const siteUrl = (
   process.env.EXPO_PUBLIC_SITE_URL ||
   (firebaseConfig.projectId ? `https://${firebaseConfig.projectId}.web.app` : '') ||
-  'https://jyangjyang.surge.sh'
+  webOrigin
 ).replace(/\/$/, '');
