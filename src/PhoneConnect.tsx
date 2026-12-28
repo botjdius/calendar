@@ -70,11 +70,7 @@ export function PhoneConnect({ embedded = false }: { embedded?: boolean }) {
             style={{ width: 180, height: 180, alignSelf: 'center', marginVertical: 12, backgroundColor: colors.onAccent }}
           />
         </>
-      ) : (
-        <Text style={{ color: colors.wine, fontWeight: '700', marginTop: 10 }}>
-          아이폰용 LAN 주소를 아직 못 찾았습니다. 맥에서 `npm run hub` 와 Expo(8081)를 켜 주세요.
-        </Text>
-      )}
+      ) : null}
       {info?.lan?.length ? (
         <View style={{ marginTop: 8 }}>
           {info.lan.map((ip) => (
