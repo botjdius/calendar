@@ -1,0 +1,34 @@
+{
+  "id": "./",
+  "short_name": "쟝쟝",
+  "name": "쟝쟝 · Jyang Jyang",
+  "description": "쟝쟝 기타 레슨 일정과 수업 자료를 관리합니다.",
+  "lang": "ko-KR",
+  "dir": "ltr",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "apple-touch-icon.png",
+      "type": "image/png",
+      "sizes": "180x180"
+    }
+  ],
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#F3EDE3",
+  "background_color": "#F3EDE3",
+  "categories": ["education", "productivity"]
+}
