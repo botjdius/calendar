@@ -47,13 +47,27 @@ export function packBanks(bank?: BankAccount | null, banks?: BankAccount[] | nul
 }
 
 export function mergeBanks(
-  preferred?: { bank?: BankAccount; banks?: BankAccount[] } | null,
-  fallback?: { bank?: BankAccount; banks?: BankAccount[] } | null
+  preferred?: { bank?: BankAccount; banks?: BankAccount[]; banksUpdatedAt?: string } | null,
+  fallback?: { bank?: BankAccount; banks?: BankAccount[]; banksUpdatedAt?: string } | null
 ) {
-  if (Array.isArray(preferred?.banks)) return packBanks(preferred?.bank, preferred?.banks);
-  const fall = packBanks(fallback?.bank, fallback?.banks);
   const pref = packBanks(preferred?.bank, preferred?.banks);
-  if (!pref.banks.length) return fall;
-  if (fall.banks.length <= 1) return pref;
-  return packBanks(undefined, [pref.banks[0], ...fall.banks.slice(1)]);
+  const fall = packBanks(fallback?.bank, fallback?.banks);
+  const prefStamp = String(preferred?.banksUpdatedAt || '');
+  const fallStamp = String(fallback?.banksUpdatedAt || '');
+  if (prefStamp || fallStamp) {
+    const winner = prefStamp >= fallStamp ? pref : fall;
+    const loser = prefStamp >= fallStamp ? fall : pref;
+    const banksUpdatedAt = prefStamp >= fallStamp ? prefStamp : fallStamp;
+    if (winner.banks.length || (prefStamp && prefStamp >= fallStamp)) {
+      return { ...winner, banksUpdatedAt };
+    }
+    return { ...loser, banksUpdatedAt };
+  }
+  if (pref.banks.length) {
+    if (fall.banks.length > 1 && pref.banks.length <= 1 && !Array.isArray(preferred?.banks)) {
+      return packBanks(undefined, [pref.banks[0], ...fall.banks.slice(1)]);
+    }
+    return pref;
+  }
+  return fall;
 }

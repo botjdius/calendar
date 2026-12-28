@@ -29,7 +29,11 @@ export type LessonSession = {
   originalDate?: string;
   makeup: MakeupInfo | null;
   note: string;
+  noteUpdatedAt?: string;
+  noteDeletedAt?: string;
   studentNote: string;
+  studentNoteUpdatedAt?: string;
+  studentNoteDeletedAt?: string;
   /** Checked markdown checklist item ids (`item-0`, …) for this student's session */
   checklistChecked?: string[];
   attachments: SessionFile[];
@@ -42,6 +46,7 @@ export type PackPayment = {
   paid: boolean;
   paidAt?: string;
   paidSessionId?: string;
+  updatedAt?: string;
 };
 
 export type MonthlyGoalItem = {
@@ -51,6 +56,7 @@ export type MonthlyGoalItem = {
   /** YYYY-MM when the goal was first added */
   createdMonth: string;
   updatedAt?: string;
+  deletedAt?: string;
 };
 
 /** Keys are YYYY-MM (local calendar month). */

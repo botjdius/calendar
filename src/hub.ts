@@ -26,6 +26,7 @@ export type SharedBlob = {
   removedClosureIds?: string[];
   bank: BankAccount;
   banks?: BankAccount[];
+  banksUpdatedAt?: string;
   hubPublicUrl?: string;
   removedStudents?: RemovedStudent[];
   pushSubscriptions?: PushSubscriptionRecord[];

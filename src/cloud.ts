@@ -9,8 +9,8 @@ import { pushGate, pushUrl } from './config';
 import { emptyShared, isEphemeralHubUrl, mergeBanks, packBanks, type SharedBlob } from './hub';
 import { mergePushSubscriptions } from './pushStore';
 import { mergeMonthlyGoals } from './monthlyGoals';
-import { dedupeHolidaySessions } from './schedule';
-import type { Account, Announcement, AnonymousFeedback, MakeupRequest, RemovedStudent, Student } from './types';
+import { dedupeHolidaySessions, paymentBadge } from './schedule';
+import type { Account, Announcement, AnonymousFeedback, MakeupRequest, PackPayment, RemovedStudent, Student } from './types';
 
 export const isCloudConfigured = Boolean(pushUrl);
 
@@ -258,10 +258,68 @@ function sessionStamp(session?: { updatedAt?: string }) {
   return String(session?.updatedAt || '');
 }
 
-function mergeText(preferred: string | undefined, fallback: string | undefined) {
-  const next = String(preferred || '');
-  const prev = String(fallback || '');
-  return next || prev;
+function mergeSessionText(
+  newerText: string | undefined,
+  olderText: string | undefined,
+  newerUpdatedAt: string | undefined,
+  olderUpdatedAt: string | undefined,
+  newerDeletedAt: string | undefined,
+  olderDeletedAt: string | undefined
+): { text: string; updatedAt?: string; deletedAt?: string } {
+  const nText = String(newerText || '');
+  const oText = String(olderText || '');
+  const nDel = String(newerDeletedAt || '');
+  const oDel = String(olderDeletedAt || '');
+  const nUpd = String(newerUpdatedAt || '');
+  const oUpd = String(olderUpdatedAt || '');
+
+  if (nDel || oDel) {
+    const delStamp = nDel >= oDel ? nDel : oDel;
+    const liveStamp = nDel >= oDel ? (oDel ? '' : oUpd) : (nDel ? '' : nUpd);
+    if (!liveStamp || delStamp >= liveStamp) {
+      return { text: '', updatedAt: delStamp, deletedAt: delStamp };
+    }
+    const winnerText = nDel >= oDel ? oText : nText;
+    return { text: winnerText, updatedAt: liveStamp, deletedAt: undefined };
+  }
+
+  if (nText && oText && nUpd && oUpd && nUpd !== oUpd) {
+    return nUpd >= oUpd
+      ? { text: nText, updatedAt: nUpd }
+      : { text: oText, updatedAt: oUpd };
+  }
+  if (nText) return { text: nText, updatedAt: nUpd || oUpd || undefined };
+  if (oText) return { text: oText, updatedAt: oUpd || nUpd || undefined };
+  return { text: '', updatedAt: nUpd || oUpd || undefined };
+}
+
+function mergePayments(
+  preferred: PackPayment[] | undefined,
+  other: PackPayment[] | undefined,
+  preferIncoming: boolean
+): PackPayment[] {
+  const map = new Map<number, PackPayment>();
+  for (const p of other || []) {
+    if (p && Number.isInteger(p.pack)) map.set(p.pack, p);
+  }
+  for (const p of preferred || []) {
+    if (!p || !Number.isInteger(p.pack)) continue;
+    const prev = map.get(p.pack);
+    if (!prev) {
+      map.set(p.pack, p);
+      continue;
+    }
+    const pStamp = String(p.updatedAt || p.paidAt || '');
+    const prevStamp = String(prev.updatedAt || prev.paidAt || '');
+    if (pStamp !== prevStamp) {
+      map.set(p.pack, pStamp >= prevStamp ? p : prev);
+    } else if (p.paid !== prev.paid) {
+      if (preferIncoming) map.set(p.pack, p);
+    } else {
+      map.set(p.pack, preferIncoming ? p : prev);
+    }
+  }
+  return [...map.values()].sort((a, b) => a.pack - b.pack);
 }
 
 function normalizeChecklistIds(raw: unknown): string[] {
@@ -331,11 +389,31 @@ function mergeStudent(prev: Student, incoming: Student, incomingNewer: boolean):
       other.removedAttachmentIds,
       droppedAttachmentIds(newer.attachments, other.attachments)
     );
+    const mergedNote = mergeSessionText(
+      newer.note,
+      other.note,
+      newer.noteUpdatedAt || newer.updatedAt,
+      other.noteUpdatedAt || other.updatedAt,
+      newer.noteDeletedAt,
+      other.noteDeletedAt
+    );
+    const mergedStudentNote = mergeSessionText(
+      newer.studentNote,
+      other.studentNote,
+      newer.studentNoteUpdatedAt || newer.updatedAt,
+      other.studentNoteUpdatedAt || other.updatedAt,
+      newer.studentNoteDeletedAt,
+      other.studentNoteDeletedAt
+    );
     const mergedSession = {
       ...other,
       ...newer,
-      note: mergeText(newer.note, other.note),
-      studentNote: mergeText(newer.studentNote, other.studentNote),
+      note: mergedNote.text,
+      noteUpdatedAt: mergedNote.updatedAt,
+      noteDeletedAt: mergedNote.deletedAt,
+      studentNote: mergedStudentNote.text,
+      studentNoteUpdatedAt: mergedStudentNote.updatedAt,
+      studentNoteDeletedAt: mergedStudentNote.deletedAt,
       checklistChecked: mergeSessionChecklistChecked(newer.checklistChecked, other.checklistChecked),
       attachments: mergeSessionAttachments(newer.attachments, other.attachments, removedAttachmentIds),
       makeup: incomingWins
@@ -347,18 +425,26 @@ function mergeStudent(prev: Student, incoming: Student, incomingNewer: boolean):
           : session.makeup,
       updatedAt: sessionStamp(newer) || sessionStamp(other) || undefined,
     };
+    if (!mergedSession.noteDeletedAt) delete mergedSession.noteDeletedAt;
+    if (!mergedSession.studentNoteDeletedAt) delete mergedSession.studentNoteDeletedAt;
     if (removedAttachmentIds.length) mergedSession.removedAttachmentIds = removedAttachmentIds;
     else delete mergedSession.removedAttachmentIds;
     sessions.set(session.id, mergedSession);
   }
   const preferred = preferIncoming ? incoming : prev;
   const other = preferIncoming ? prev : incoming;
+  const mergedSessions = dedupeHolidaySessions([...sessions.values()]);
+  const payments = mergePayments(preferred.payments, other.payments, preferIncoming);
   return {
     ...other,
     ...preferred,
     linkedUid: preferred.linkedUid || other.linkedUid,
     joinCode: preferred.joinCode || other.joinCode,
-    sessions: dedupeHolidaySessions([...sessions.values()]),
+    payments,
+    paid: payments.length
+      ? paymentBadge({ sessions: mergedSessions, payments }) !== 'unpaid'
+      : Boolean(preferred.paid ?? other.paid),
+    sessions: mergedSessions,
     removedSessionIds,
     monthlyGoals: mergeMonthlyGoals(preferred.monthlyGoals, other.monthlyGoals, preferIncoming),
   };
@@ -695,6 +781,7 @@ export async function studioFromShared(shared: SharedBlob): Promise<StudioCloud>
     removedOpenSlots: mergeRemovedOpenSlots([], shared.removedOpenSlots),
     feedback: dropRemovedFeedback(shared.feedback, shared.removedFeedback),
     ...packBanks(shared.bank, shared.banks),
+    ...(shared.banksUpdatedAt ? { banksUpdatedAt: shared.banksUpdatedAt } : {}),
     accounts,
     hubPublicUrl: durableHubUrl(shared.hubPublicUrl),
     removedStudents: mergeRemovedStudents([], shared.removedStudents),
@@ -771,6 +858,9 @@ function parseStudio(data: unknown): StudioCloud | null {
       Array.isArray(body.removedFeedback) ? body.removedFeedback : []
     ),
     ...packBanks(body.bank, body.banks),
+    ...(typeof (body as { banksUpdatedAt?: unknown }).banksUpdatedAt === 'string'
+      ? { banksUpdatedAt: (body as { banksUpdatedAt: string }).banksUpdatedAt }
+      : {}),
     hubPublicUrl: durableHubUrl(typeof body.hubPublicUrl === 'string' ? body.hubPublicUrl : ''),
     removedStudents: Array.isArray(body.removedStudents) ? body.removedStudents : [],
     pushSubscriptions: Array.isArray(body.pushSubscriptions) ? body.pushSubscriptions : [],
@@ -778,9 +868,37 @@ function parseStudio(data: unknown): StudioCloud | null {
 }
 
 let lastCloudError = '';
+let lastCloudErrorStatus: number | null = null;
 
 export function getLastCloudError() {
   return lastCloudError;
+}
+
+export function getLastCloudErrorDetail(): { status: number | null; message: string } {
+  return { status: lastCloudErrorStatus, message: lastCloudError };
+}
+
+export function summarizeStudioForDiag(studio: StudioCloud | null | undefined) {
+  if (!studio) return null;
+  const students = studio.students || [];
+  const goalsStudents = students.filter((s) => s.monthlyGoals && Object.keys(s.monthlyGoals).length > 0).length;
+  const paymentsCount = students.reduce((acc, s) => acc + (s.payments?.length || 0), 0);
+  const notesCount = students.reduce(
+    (acc, s) => acc + (s.sessions || []).filter((sess) => Boolean(sess.note || sess.studentNote)).length,
+    0
+  );
+  return {
+    version: studio.version || 0,
+    keys: Object.keys(studio).sort(),
+    students: students.length,
+    banks: (studio.banks || []).length,
+    hasBank: Boolean(studio.bank?.bankName || studio.bank?.accountNumber),
+    goalsStudents,
+    paymentsCount,
+    notesCount,
+    openSlots: (studio.openSlots || []).length,
+    requests: (studio.requests || []).length,
+  };
 }
 
 function syncHeaders() {
@@ -803,16 +921,22 @@ export async function fetchCloud(): Promise<StudioCloud | null> {
     );
     if (!res.ok) {
       const text = await res.text().catch(() => '');
+      lastCloudErrorStatus = res.status;
       lastCloudError = `KV GET /sync HTTP ${res.status}: ${text.slice(0, 160)}`;
-      console.error('[cloud] fetchCloud failed:', lastCloudError);
+      console.error('[sync-diag] GET /sync failed:', lastCloudError);
       return null;
     }
     const body = (await res.json().catch(() => null)) as { ok?: boolean; studio?: unknown } | null;
     const studio = parseStudio(body?.studio ?? body);
-    return studio ? mergeStudio(null, studio) : null;
+    const merged = studio ? mergeStudio(null, studio) : null;
+    if (merged) {
+      console.info('[sync-diag] GET /sync ok:', { status: res.status, ...summarizeStudioForDiag(merged) });
+    }
+    return merged;
   } catch (err) {
+    lastCloudErrorStatus = null;
     lastCloudError = `KV GET /sync error: ${err instanceof Error ? err.message : String(err)}`;
-    console.error('[cloud] fetchCloud exception:', lastCloudError);
+    console.error('[sync-diag] GET /sync exception:', lastCloudError);
     return null;
   }
 }
@@ -820,6 +944,7 @@ export async function fetchCloud(): Promise<StudioCloud | null> {
 export async function putCloud(shared: SharedBlob): Promise<boolean> {
   if (!pushUrl) return false;
   lastCloudError = '';
+  lastCloudErrorStatus = null;
   try {
     const incoming = await studioFromShared(shared);
     incoming.students = stripDataUriAttachments(await externalizeStudents(incoming.students));
@@ -837,18 +962,31 @@ export async function putCloud(shared: SharedBlob): Promise<boolean> {
       },
       20000
     );
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+      version?: number;
+      keys?: string[];
+    };
     if (!res.ok || !data?.ok) {
+      lastCloudErrorStatus = res.status;
       const msg = `KV PUT /sync HTTP ${res.status}: ${data?.error || 'unknown error'}`;
       lastCloudError = msg;
-      console.error('[cloud] putCloud failed:', msg);
+      console.error('[sync-diag] PUT /sync failed:', msg);
       return false;
     }
+    console.info('[sync-diag] PUT /sync ok:', {
+      status: res.status,
+      savedVersion: data.version ?? studioPayload.version,
+      savedKeys: data.keys ?? Object.keys(studioPayload).sort(),
+      ...summarizeStudioForDiag(studioPayload),
+    });
     return true;
   } catch (err) {
+    lastCloudErrorStatus = null;
     const msg = err instanceof Error ? err.message : String(err);
     lastCloudError = msg;
-    console.error('[cloud] putCloud exception:', msg);
+    console.error('[sync-diag] PUT /sync exception:', msg);
     return false;
   }
 }

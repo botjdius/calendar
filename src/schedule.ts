@@ -225,6 +225,7 @@ export function upsertPayment(
     paid,
     paidAt: paid ? paidAt || todayIso() : undefined,
     paidSessionId: paid ? paidSessionId || undefined : undefined,
+    updatedAt: new Date().toISOString(),
   };
   const list = payments || [];
   if (list.some((p) => p.pack === pack)) {
@@ -1143,7 +1144,11 @@ export function normalizeSession(raw: Record<string, unknown>, fallbackTime: str
     originalDate: raw.originalDate ? String(raw.originalDate) : undefined,
     makeup: makeupRaw && makeupRaw.date ? makeupRaw : null,
     note: String(raw.note || ''),
+    noteUpdatedAt: raw.noteUpdatedAt ? String(raw.noteUpdatedAt) : undefined,
+    noteDeletedAt: raw.noteDeletedAt ? String(raw.noteDeletedAt) : undefined,
     studentNote: String(raw.studentNote || ''),
+    studentNoteUpdatedAt: raw.studentNoteUpdatedAt ? String(raw.studentNoteUpdatedAt) : undefined,
+    studentNoteDeletedAt: raw.studentNoteDeletedAt ? String(raw.studentNoteDeletedAt) : undefined,
     checklistChecked: normalizeChecklistChecked(raw.checklistChecked),
     attachments: Array.isArray(raw.attachments)
       ? (raw.attachments as SessionFile[]).filter((f) => f && f.id && f.uri)
@@ -1167,6 +1172,7 @@ function normalizePayments(
           paid: Boolean(p.paid),
           paidAt: p.paidAt || undefined,
           paidSessionId: p.paidSessionId || undefined,
+          updatedAt: p.updatedAt || undefined,
         }))
     : [];
   if (listed.length) return listed;

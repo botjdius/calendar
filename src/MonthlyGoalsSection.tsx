@@ -14,6 +14,7 @@ import {
   nextMonthKey,
   prepareMonthlyGoals,
   previousMonthKey,
+  removeMonthlyGoalItem,
   toggleMonthlyGoalItem,
   updateMonthlyGoalItems,
 } from './monthlyGoals';
@@ -224,8 +225,7 @@ export function MonthlyGoalsSection({ student, disabled }: Props) {
 
   async function removeItem(itemId: string) {
     const base = prepareMonthlyGoals(student.monthlyGoals, monthKey).store;
-    const list = (base[monthKey] || []).filter((item) => item.id !== itemId);
-    await persist(updateMonthlyGoalItems(base, monthKey, list));
+    await persist(removeMonthlyGoalItem(base, monthKey, itemId));
   }
 
   return (

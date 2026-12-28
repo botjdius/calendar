@@ -44,7 +44,7 @@ export function monthKeyLabel(key: string) {
 }
 
 function goalStamp(item: MonthlyGoalItem) {
-  return String(item.updatedAt || '');
+  return String(item.deletedAt || item.updatedAt || '');
 }
 
 function normalizeItem(raw: unknown, monthKey: string): MonthlyGoalItem | null {
@@ -54,12 +54,14 @@ function normalizeItem(raw: unknown, monthKey: string): MonthlyGoalItem | null {
   const text = String(row.text || '').trim();
   if (!id || !text) return null;
   const createdMonth = String(row.createdMonth || monthKey).trim() || monthKey;
+  const deletedAt = typeof row.deletedAt === 'string' && row.deletedAt.trim() ? row.deletedAt.trim() : undefined;
   return {
     id,
     text,
     checked: Boolean(row.checked),
     createdMonth,
     updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : undefined,
+    ...(deletedAt ? { deletedAt } : {}),
   };
 }
 
@@ -83,16 +85,16 @@ export function normalizeMonthlyGoalsStore(raw: MonthlyGoalsStore | undefined): 
 }
 
 function sortedMonthKeys(store: MonthlyGoalsStore) {
-  return Object.keys(store).filter((k) => store[k]?.length).sort();
+  return Object.keys(store).filter((k) => (store[k] || []).some((item) => !item.deletedAt)).sort();
 }
 
 export function rollMonthForward(store: MonthlyGoalsStore, fromMonth: string, toMonth: string): MonthlyGoalsStore {
   const from = store[fromMonth] || [];
   if (!from.length) return store;
-  const unchecked = from.filter((item) => !item.checked);
+  const unchecked = from.filter((item) => !item.checked && !item.deletedAt);
   if (!unchecked.length) return store;
   const next = { ...store };
-  next[fromMonth] = from.filter((item) => item.checked);
+  next[fromMonth] = from.filter((item) => item.checked || Boolean(item.deletedAt));
   if (!next[fromMonth].length) delete next[fromMonth];
   const current = [...(next[toMonth] || [])];
   const ids = new Set(current.map((item) => item.id));
@@ -127,18 +129,31 @@ export function prepareMonthlyGoals(
   const changed = JSON.stringify(rolled) !== JSON.stringify(normalized);
   return {
     store: rolled,
-    monthItems: rolled[targetMonth] || [],
+    monthItems: (rolled[targetMonth] || []).filter((item) => !item.deletedAt),
     changed,
   };
 }
 
 export function monthlyGoalsProgress(items: MonthlyGoalItem[]) {
-  const total = items.length;
-  const done = items.filter((item) => item.checked).length;
+  const active = items.filter((item) => !item.deletedAt);
+  const total = active.length;
+  const done = active.filter((item) => item.checked).length;
   return { done, total };
 }
 
 function mergeGoalItem(a: MonthlyGoalItem, b: MonthlyGoalItem, preferB: boolean): MonthlyGoalItem {
+  if (a.deletedAt || b.deletedAt) {
+    const delA = String(a.deletedAt || '');
+    const delB = String(b.deletedAt || '');
+    const deleted = delB >= delA ? b : a;
+    const other = deleted === b ? a : b;
+    const otherLiveStamp = other.deletedAt ? '' : String(other.updatedAt || '');
+    const deletedStamp = String(deleted.deletedAt || deleted.updatedAt || '');
+    if (!otherLiveStamp || deletedStamp >= otherLiveStamp) {
+      return { ...other, ...deleted, deletedAt: deleted.deletedAt };
+    }
+    return other;
+  }
   const stampA = goalStamp(a);
   const stampB = goalStamp(b);
   if (stampA !== stampB) return stampB >= stampA ? b : a;
@@ -202,5 +217,19 @@ export function toggleMonthlyGoalItem(
     store,
     monthKey,
     list.map((item) => (item.id === itemId ? { ...item, checked, updatedAt: stamp } : item))
+  );
+}
+
+export function removeMonthlyGoalItem(
+  store: MonthlyGoalsStore,
+  monthKey: string,
+  itemId: string
+): MonthlyGoalsStore {
+  const stamp = new Date().toISOString();
+  const list = store[monthKey] || [];
+  return updateMonthlyGoalItems(
+    store,
+    monthKey,
+    list.map((item) => (item.id === itemId ? { ...item, deletedAt: stamp, updatedAt: stamp } : item))
   );
 }

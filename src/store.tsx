@@ -36,6 +36,7 @@ import {
   dropStudentsMissingFrom,
   fetchCloud,
   getLastCloudError,
+  getLastCloudErrorDetail,
   instructorPasswordMatches,
   isCloudConfigured,
   joinCodeBlocked,
@@ -61,6 +62,7 @@ import {
   resolveStudentJoin,
   sanitizeFeedback,
   studentSessionRevoked,
+  summarizeStudioForDiag,
   unusedJoinCode,
 } from './cloud';
 import { INSTRUCTOR_INVITE_CODE, isFirebaseConfigured, serviceWorkerScope } from './config';
@@ -169,6 +171,12 @@ type SignUpInput = SignInInput;
 
 type SyncMode = 'firebase' | 'hub' | 'cloud' | 'device';
 
+export type SyncErrorState = {
+  status: number | null;
+  message: string;
+  at: string;
+};
+
 type Store = {
   ready: boolean;
   firebaseOn: boolean;
@@ -184,6 +192,10 @@ type Store = {
   bank: BankAccount;
   banks: BankAccount[];
   error: string | null;
+  syncError: SyncErrorState | null;
+  syncRetrying: boolean;
+  retrySync: () => Promise<void>;
+  clearSyncError: () => void;
   myStudent: Student | null;
   studentRevoked: boolean;
   hubUrl: string;
@@ -345,6 +357,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [bank, setBank] = useState<BankAccount>(emptyBank());
   const [banks, setBanks] = useState<BankAccount[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<SyncErrorState | null>(null);
+  const [syncRetrying, setSyncRetrying] = useState(false);
   const [syncMode, setSyncMode] = useState<SyncMode>('device');
   const [hubUrl, setHubUrl] = useState('');
   const [lastLogin, setLastLogin] = useState<LastLogin | null>(null);
@@ -352,6 +366,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const sessionUidRef = useRef<string | null>(null);
   const hubPollRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const writeLockRef = useRef(0);
+  const putInFlightRef = useRef(false);
+  const pendingPutRef = useRef(false);
+  const lastPutSuccessAtRef = useRef(0);
   const dirtyRef = useRef(false);
   const writeGenRef = useRef(0);
   const dataVersionRef = useRef(0);
@@ -579,26 +596,63 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return true;
   }
 
-  async function pushCloudSnapshot() {
-    const local = await loadDevice();
+  function formatSyncFailureMessage(status: number | null, detail: string) {
+    if (status === 401 || status === 403) {
+      return `동기화 인증 실패 (HTTP ${status}): 서버 키를 확인해 주세요.`;
+    }
+    if (status !== null && status >= 500) {
+      return `동기화 서버 오류 (HTTP ${status}): 잠시 후 다시 시도해 주세요.`;
+    }
+    return detail ? `클라우드 저장 실패: ${detail}` : '클라우드에 저장하지 못했습니다. 인터넷 연결을 확인해 주세요.';
+  }
+
+  async function pushCloudSnapshot(): Promise<boolean> {
     if (!isCloudConfigured) return false;
-    return putCloud({
-      version: local.version || dataVersionRef.current || 0,
-      accounts: local.accounts,
-      students: local.students,
-      closures: local.closures,
-      openSlots: local.openSlots,
-      requests: local.requests,
-      announcements: local.announcements || [],
-      feedback: local.feedback || [],
-      ...packBanks(local.bank, local.banks),
-      removedStudents: local.removedStudents || [],
-      removedFeedback: local.removedFeedback || [],
-      removedRequests: local.removedRequests || [],
-      removedOpenSlots: local.removedOpenSlots || [],
-      removedClosureIds: local.removedClosureIds || [],
-      pushSubscriptions: local.pushSubscriptions || [],
-    });
+    if (putInFlightRef.current) {
+      pendingPutRef.current = true;
+      return false;
+    }
+    putInFlightRef.current = true;
+    let ok = false;
+    try {
+      const local = await loadDevice();
+      ok = await putCloud({
+        version: local.version || dataVersionRef.current || 0,
+        accounts: local.accounts,
+        students: local.students,
+        closures: local.closures,
+        openSlots: local.openSlots,
+        requests: local.requests,
+        announcements: local.announcements || [],
+        feedback: local.feedback || [],
+        ...packBanks(local.bank, local.banks),
+        ...(local.banksUpdatedAt ? { banksUpdatedAt: local.banksUpdatedAt } : {}),
+        removedStudents: local.removedStudents || [],
+        removedFeedback: local.removedFeedback || [],
+        removedRequests: local.removedRequests || [],
+        removedOpenSlots: local.removedOpenSlots || [],
+        removedClosureIds: local.removedClosureIds || [],
+        pushSubscriptions: local.pushSubscriptions || [],
+      });
+      if (ok) {
+        lastPutSuccessAtRef.current = Date.now();
+        setSyncError(null);
+      } else {
+        const detail = getLastCloudErrorDetail();
+        setSyncError({
+          status: detail.status,
+          message: formatSyncFailureMessage(detail.status, detail.message),
+          at: nowIso(),
+        });
+      }
+      return ok;
+    } finally {
+      putInFlightRef.current = false;
+      if (pendingPutRef.current) {
+        pendingPutRef.current = false;
+        void pushCloudSnapshot();
+      }
+    }
   }
 
   async function mergeRequestsFromNetwork(hubRequests?: MakeupRequest[]) {
@@ -645,10 +699,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   async function applyCloudIfNewer(uid: string | null, force = false) {
-    if (writeLockRef.current) return false;
+    if (writeLockRef.current || putInFlightRef.current) return false;
+    if (!force && Date.now() - lastPutSuccessAtRef.current < 6000) return false;
     const gen = writeGenRef.current;
     const cloud = await fetchCloud();
     if (!cloud) return false;
+    if (writeLockRef.current || putInFlightRef.current) return false;
+    if (!force && Date.now() - lastPutSuccessAtRef.current < 6000) return false;
     if (cloud.hubPublicUrl && !isEphemeralHubUrl(cloud.hubPublicUrl)) {
       await rememberPublicHubUrl(cloud.hubPublicUrl);
     }
@@ -691,13 +748,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const cloudIds = new Set((cloud.openSlots || []).map((item) => item.id));
         keptOpenSlots = keptOpenSlots.filter((item) => cloudIds.has(item.id));
       }
+      const keptBanks = mergeBanks(
+        incomingNewer || force ? cloud : latest,
+        incomingNewer || force ? latest : cloud
+      );
+      const keptBanksChanged =
+        JSON.stringify(keptBanks.banks) !== JSON.stringify(packBanks(latest.bank, latest.banks).banks);
       const studentsChanged = false;
       const keptRequestsChanged = JSON.stringify(kept) !== JSON.stringify(latest.requests || []);
       const keptAnnouncementsChanged =
         JSON.stringify(keptAnnouncements) !== JSON.stringify(latest.announcements || []);
       const keptFeedbackChanged = JSON.stringify(keptFeedback) !== JSON.stringify(latest.feedback || []);
       const keptOpenSlotsChanged = JSON.stringify(keptOpenSlots) !== JSON.stringify(latest.openSlots || []);
-      if (studentsChanged || keptRequestsChanged || keptAnnouncementsChanged || keptFeedbackChanged || keptOpenSlotsChanged) {
+      if (studentsChanged || keptRequestsChanged || keptAnnouncementsChanged || keptFeedbackChanged || keptOpenSlotsChanged || keptBanksChanged) {
         rememberRemovedOpenSlots(keptRemovedOpenSlots);
         await saveDevice({
           ...latest,
@@ -707,6 +770,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           announcements: keptAnnouncements,
           feedback: keptFeedback,
           openSlots: keptOpenSlots,
+          ...keptBanks,
           removedFeedback: keptRemovedFeedback,
           removedRequests: keptRemovedRequests,
           removedOpenSlots: keptRemovedOpenSlots,
@@ -716,6 +780,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setRequests(kept);
         setAnnouncements(keptAnnouncements);
         setOpenSlots(keptOpenSlots);
+        if (keptBanksChanged) applyPacked(keptBanks.bank, keptBanks.banks);
         showFeedback(keptFeedback, uid, latest.accounts, keptRemovedFeedback);
       }
       return false;
@@ -741,14 +806,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       openSlotsNext = openSlotsNext.filter((item) => cloudIds.has(item.id));
     }
     const openSlotsChanged = JSON.stringify(openSlotsNext) !== JSON.stringify(latest.openSlots || []);
-    if (!force && !incomingNewer && !requestsChanged && !announcementsChanged && !feedbackChanged && !studentsChanged && !openSlotsChanged) {
+    const mergedBanks = incomingNewer || force ? mergeBanks(cloud, latest) : mergeBanks(latest, cloud);
+    const banksChanged =
+      JSON.stringify(mergedBanks.banks) !== JSON.stringify(packBanks(latest.bank, latest.banks).banks);
+    const mergedClosures = mergeClosures(latest.closures, cloud.closures || [], incomingNewer || force, removedClosureIds);
+    const closuresChanged = JSON.stringify(mergedClosures) !== JSON.stringify(latest.closures || []);
+    if (!force && !incomingNewer && !requestsChanged && !announcementsChanged && !feedbackChanged && !studentsChanged && !openSlotsChanged && !banksChanged && !closuresChanged) {
       return false;
     }
     const next: LocalBlob = {
       ...latest,
       version: Math.max(cloud.version || 0, latest.version || 0, dataVersionRef.current || 0),
       students,
-      closures: mergeClosures(latest.closures, cloud.closures || [], incomingNewer || force, removedClosureIds),
+      closures: mergedClosures,
       openSlots: openSlotsNext,
       requests: dropRemovedRequests(
         mergeRequests(mergeRequests(latest.requests, requestsRef.current), cloud.requests),
@@ -763,7 +833,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removedRequests: mergeRemovedRequests(latest.removedRequests, cloud.removedRequests),
       removedClosureIds,
       removedOpenSlots,
-      ...(incomingNewer || force ? mergeBanks(cloud, latest) : mergeBanks(latest, cloud)),
+      ...mergedBanks,
       accounts: mergeCloudAccounts(latest.accounts, cloud.accounts),
       removedStudents,
       sessionUid: uid ?? latest.sessionUid,
@@ -1104,23 +1174,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           // keep device snapshot
         }
         cloudPoll = setInterval(() => {
-          if (writeLockRef.current) return;
+          if (writeLockRef.current || putInFlightRef.current) return;
           void (async () => {
             if (dirtyRef.current) {
               await pushCloudSnapshot();
               if (await tryClearDirtyIfRemotesCaughtUp() && !hubBase.current) setSyncMode('cloud');
               return;
             }
+            if (Date.now() - lastPutSuccessAtRef.current < 6000) return;
             void applyCloudIfNewer(sessionUidRef.current);
           })();
         }, 4000);
 
         const refreshFromCloud = () => {
-          if (writeLockRef.current) return;
+          if (writeLockRef.current || putInFlightRef.current) return;
           if (dirtyRef.current) {
             void pushCloudSnapshot();
             return;
           }
+          if (Date.now() - lastPutSuccessAtRef.current < 6000) return;
           void applyCloudIfNewer(sessionUidRef.current);
         };
 
@@ -1397,6 +1469,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           patch.bank !== undefined ? patch.bank : base.bank,
           patch.banks !== undefined ? patch.banks : base.banks
         ),
+        banksUpdatedAt: patch.banksUpdatedAt ?? base.banksUpdatedAt,
         accounts: patch.accounts ?? base.accounts,
         removedStudents,
         pushSubscriptions: mergePushSubscriptions(base.pushSubscriptions, patch.pushSubscriptions),
@@ -1613,7 +1686,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const local = await loadDevice();
     await saveDevice({ ...local, sessionUid: acc.uid });
     applyShared(local, acc.uid);
-    void applyCloudIfNewer(acc.uid, !(local.students || []).length);
+    void applyCloudIfNewer(acc.uid, true).then(async () => {
+      if (!isCloudConfigured) return;
+      const cloud = await fetchCloud().catch(() => null);
+      console.info('[sync-diag] instructor-login GET /sync (local-finish):', summarizeStudioForDiag(cloud));
+    });
     if (!hubBase.current) {
       void discoverHub().then(async (found) => {
         if (!found || sessionUidRef.current !== acc.uid) return;
@@ -1643,6 +1720,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     if (isCloudConfigured) {
       const cloud = await fetchCloud();
+      console.info('[sync-diag] instructor-login GET /sync:', summarizeStudioForDiag(cloud));
       const cloudAcc = (cloud?.accounts || []).find(
         (a) => a.role === 'instructor' && (!typedName || normName(a.name) === normName(typedName))
       );
@@ -1803,6 +1881,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     bank,
     banks,
     error,
+    syncError,
+    syncRetrying,
+    async retrySync() {
+      if (!isCloudConfigured || syncRetrying) return;
+      setSyncRetrying(true);
+      try {
+        const ok = await pushCloudSnapshot();
+        if (ok) {
+          await tryClearDirtyIfRemotesCaughtUp();
+          if (!hubBase.current && !dirtyRef.current) setSyncMode('cloud');
+        }
+      } finally {
+        setSyncRetrying(false);
+      }
+    },
+    clearSyncError() {
+      setSyncError(null);
+    },
     myStudent,
     studentRevoked,
     hubUrl,
@@ -2188,24 +2284,51 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!st) return;
       const holidays = await currentClosures();
       const next = applyMakeupReplacement(normalizeStudent(st), sessionId, makeup, holidays);
-      await api.patchStudent(studentId, { sessions: next.sessions });
+      const stamp = nowIso();
+      await api.patchStudent(studentId, {
+        sessions: next.sessions.map((s) => (s.id === sessionId ? { ...s, updatedAt: stamp } : s)),
+      });
     },
     async setInstructorNote(studentId, sessionId, note) {
       requireInstructor();
       const list = await currentStudents();
       const st = list.find((s) => s.id === studentId);
       if (!st) return;
+      const stamp = nowIso();
+      const cleared = !String(note || '').trim();
       await api.patchStudent(studentId, {
-        sessions: st.sessions.map((s) => (s.id === sessionId ? { ...s, note } : s)),
+        sessions: st.sessions.map((s) =>
+          s.id === sessionId
+            ? {
+                ...s,
+                note,
+                updatedAt: stamp,
+                noteUpdatedAt: stamp,
+                noteDeletedAt: cleared ? stamp : undefined,
+              }
+            : s
+        ),
       });
     },
     async setStudentNote(sessionId, note) {
       if (!user || user.role !== 'student') throw new Error('레슨생만 내 메모를 쓸 수 있습니다.');
+      const stamp = nowIso();
+      const cleared = !String(note || '').trim();
+      const patchNote = (sess: LessonSession): LessonSession =>
+        sess.id === sessionId
+          ? {
+              ...sess,
+              studentNote: note,
+              updatedAt: stamp,
+              studentNoteUpdatedAt: stamp,
+              studentNoteDeletedAt: cleared ? stamp : undefined,
+            }
+          : sess;
       if (firebaseOn) {
         const st = students.find((s) => s.linkedUid === user.uid || s.id === user.studentId);
         if (!st) return;
         await updateDoc(doc(db!, 'students', st.id), {
-          sessions: st.sessions.map((sess) => (sess.id === sessionId ? { ...sess, studentNote: note } : sess)),
+          sessions: st.sessions.map(patchNote),
         });
         return;
       }
@@ -2232,7 +2355,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           s.id === st.id
             ? {
                 ...s,
-                sessions: s.sessions.map((sess) => (sess.id === sessionId ? { ...sess, studentNote: note } : sess)),
+                sessions: s.sessions.map(patchNote),
               }
             : s
         ),
@@ -2840,10 +2963,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const req = (shared.requests || []).find((r) => r.id === requestId);
       if (!req || req.status !== 'pending') return;
       const nextRequests = applyDecideToRequests(shared.requests || [], req, accepted);
+      const nextSlots = applyDecideToSlots(shared.openSlots || [], req, accepted, nextRequests);
+      const nextIds = new Set(nextSlots.map((s) => s.id));
+      const unpublishedIds = (shared.openSlots || []).filter((s) => !nextIds.has(s.id)).map((s) => s.id);
+      const removedOpenSlots = mergeRemovedOpenSlots(shared.removedOpenSlots, unpublishedIds).filter(
+        (id) => !nextIds.has(id)
+      );
+      removedOpenSlotsRef.current = removedOpenSlots;
       await persistShared({
         requests: nextRequests,
         students: applyDecideToStudents(shared.students, req, accepted, shared.closures),
-        openSlots: applyDecideToSlots(shared.openSlots || [], req, accepted, nextRequests),
+        openSlots: nextSlots,
+        removedOpenSlots,
       });
       notifyRemotePush(
         makeupStudentPush(
@@ -2941,10 +3072,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!req || req.status === 'pending') throw new Error('대기 중인 신청은 달력 탭에서 처리하세요.');
       const blocked = reviseMakeupBlockReason(shared.requests, req, nextAction);
       if (blocked) throw new Error(blocked);
+      const nextSlots = applyReviseToSlots(shared.openSlots || [], shared.requests || [], req, nextAction);
+      const nextIds = new Set(nextSlots.map((s) => s.id));
+      const unpublishedIds = (shared.openSlots || []).filter((s) => !nextIds.has(s.id)).map((s) => s.id);
+      const removedOpenSlots = mergeRemovedOpenSlots(shared.removedOpenSlots, unpublishedIds).filter(
+        (id) => !nextIds.has(id)
+      );
+      removedOpenSlotsRef.current = removedOpenSlots;
       await persistShared({
         requests: applyReviseToRequests(shared.requests || [], req, nextAction),
         students: applyReviseToStudents(shared.students, req, nextAction, shared.closures),
-        openSlots: applyReviseToSlots(shared.openSlots || [], shared.requests || [], req, nextAction),
+        openSlots: nextSlots,
+        removedOpenSlots,
       });
       notifyRemotePush(
         makeupStudentPush(
@@ -3018,11 +3157,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const req = (shared.requests || []).find((r) => r.id === clean);
       if (!req || req.status === 'pending') throw new Error('대기 중인 신청은 달력 탭에서 처리하세요.');
       const next = applyRemoveHistoryMakeup(shared.requests || [], shared.openSlots || [], shared.students, req, shared.closures);
+      const nextSlotIds = new Set(next.openSlots.map((s) => s.id));
+      const removedOpenSlots = mergeRemovedOpenSlots(shared.removedOpenSlots, []).filter((id) => !nextSlotIds.has(id));
+      removedOpenSlotsRef.current = removedOpenSlots;
       await persistShared({
         requests: next.requests,
         openSlots: next.openSlots,
         students: next.students,
         removedRequests,
+        removedOpenSlots,
       });
     },
     async acknowledgeMakeup(requestIds) {
@@ -3082,7 +3225,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         applyPacked(packed.bank, packed.banks);
         return;
       }
-      await persistShared({ bank: packed.bank, banks: packed.banks });
+      await persistShared({ bank: packed.bank, banks: packed.banks, banksUpdatedAt: nowIso() });
     },
     async saveInstructorName(name) {
       requireInstructor();

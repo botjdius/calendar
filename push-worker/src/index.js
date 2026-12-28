@@ -212,7 +212,227 @@ function mergeRemovedStudents(a, b) {
   return [...map.values()];
 }
 
-function mergeStudio(current, incoming) {
+function mergeSessionText(newerText, olderText, newerUpd, olderUpd, newerDel, olderDel) {
+  const nText = String(newerText || '');
+  const oText = String(olderText || '');
+  const nDel = String(newerDel || '');
+  const oDel = String(olderDel || '');
+  const nUpd = String(newerUpd || '');
+  const oUpd = String(olderUpd || '');
+  if (nDel || oDel) {
+    const delStamp = nDel >= oDel ? nDel : oDel;
+    const liveStamp = nDel >= oDel ? (oDel ? '' : oUpd) : (nDel ? '' : nUpd);
+    if (!liveStamp || delStamp >= liveStamp) {
+      return { text: '', updatedAt: delStamp, deletedAt: delStamp };
+    }
+    return { text: nDel >= oDel ? oText : nText, updatedAt: liveStamp, deletedAt: undefined };
+  }
+  if (nText && oText && nUpd && oUpd && nUpd !== oUpd) {
+    return nUpd >= oUpd ? { text: nText, updatedAt: nUpd } : { text: oText, updatedAt: oUpd };
+  }
+  if (nText) return { text: nText, updatedAt: nUpd || oUpd || undefined };
+  if (oText) return { text: oText, updatedAt: oUpd || nUpd || undefined };
+  return { text: '', updatedAt: nUpd || oUpd || undefined };
+}
+
+function mergePayments(preferred, other, preferIncoming) {
+  const map = new Map();
+  for (const p of other || []) {
+    if (p && Number.isInteger(p.pack)) map.set(p.pack, p);
+  }
+  for (const p of preferred || []) {
+    if (!p || !Number.isInteger(p.pack)) continue;
+    const prev = map.get(p.pack);
+    if (!prev) {
+      map.set(p.pack, p);
+      continue;
+    }
+    const pStamp = String(p.updatedAt || p.paidAt || '');
+    const prevStamp = String(prev.updatedAt || prev.paidAt || '');
+    if (pStamp !== prevStamp) {
+      map.set(p.pack, pStamp >= prevStamp ? p : prev);
+    } else if (p.paid !== prev.paid) {
+      if (preferIncoming) map.set(p.pack, p);
+    } else {
+      map.set(p.pack, preferIncoming ? p : prev);
+    }
+  }
+  return [...map.values()].sort((a, b) => a.pack - b.pack);
+}
+
+function mergeGoalItem(a, b, preferB) {
+  if (a.deletedAt || b.deletedAt) {
+    const delA = String(a.deletedAt || '');
+    const delB = String(b.deletedAt || '');
+    const deleted = delB >= delA ? b : a;
+    const other = deleted === b ? a : b;
+    const otherLiveStamp = other.deletedAt ? '' : String(other.updatedAt || '');
+    const deletedStamp = String(deleted.deletedAt || deleted.updatedAt || '');
+    if (!otherLiveStamp || deletedStamp >= otherLiveStamp) {
+      return { ...other, ...deleted, deletedAt: deleted.deletedAt };
+    }
+    return other;
+  }
+  const stampA = String(a.updatedAt || '');
+  const stampB = String(b.updatedAt || '');
+  if (stampA !== stampB) return stampB >= stampA ? b : a;
+  return preferB ? b : a;
+}
+
+function mergeMonthlyGoals(a, b, preferB) {
+  const left = a && typeof a === 'object' ? a : {};
+  const right = b && typeof b === 'object' ? b : {};
+  const months = new Set([...Object.keys(left), ...Object.keys(right)]);
+  const out = {};
+  for (const month of months) {
+    if (!/^\d{4}-\d{2}$/.test(month)) continue;
+    const map = new Map();
+    for (const item of Array.isArray(left[month]) ? left[month] : []) {
+      if (item?.id) map.set(item.id, item);
+    }
+    for (const item of Array.isArray(right[month]) ? right[month] : []) {
+      if (!item?.id) continue;
+      const prev = map.get(item.id);
+      map.set(item.id, prev ? mergeGoalItem(prev, item, preferB) : item);
+    }
+    if (map.size) out[month] = [...map.values()];
+  }
+  return out;
+}
+
+function mergeStudent(prev, incoming, incomingNewer) {
+  const removedSessionIds = mergeStringIds(prev.removedSessionIds, incoming.removedSessionIds);
+  const removedSet = new Set(removedSessionIds);
+  const sessions = new Map();
+  for (const s of prev.sessions || []) {
+    if (s?.id && !removedSet.has(s.id)) sessions.set(s.id, s);
+  }
+  for (const s of incoming.sessions || []) {
+    if (!s?.id || removedSet.has(s.id)) continue;
+    const older = sessions.get(s.id);
+    if (!older) {
+      sessions.set(s.id, s);
+      continue;
+    }
+    const sStamp = String(s.updatedAt || '');
+    const oStamp = String(older.updatedAt || '');
+    const incomingWins = sStamp !== oStamp ? sStamp >= oStamp : incomingNewer;
+    const newer = incomingWins ? s : older;
+    const other = incomingWins ? older : s;
+    const removedAttachmentIds = mergeStringIds(newer.removedAttachmentIds, other.removedAttachmentIds);
+    const removedAttSet = new Set(removedAttachmentIds);
+    const attMap = new Map();
+    for (const f of [...(other.attachments || []), ...(newer.attachments || [])]) {
+      if (f?.id && !removedAttSet.has(f.id)) attMap.set(f.id, f);
+    }
+    const mergedNote = mergeSessionText(
+      newer.note,
+      other.note,
+      newer.noteUpdatedAt || newer.updatedAt,
+      other.noteUpdatedAt || other.updatedAt,
+      newer.noteDeletedAt,
+      other.noteDeletedAt
+    );
+    const mergedStudentNote = mergeSessionText(
+      newer.studentNote,
+      other.studentNote,
+      newer.studentNoteUpdatedAt || newer.updatedAt,
+      other.studentNoteUpdatedAt || other.updatedAt,
+      newer.studentNoteDeletedAt,
+      other.studentNoteDeletedAt
+    );
+    const mergedSession = {
+      ...other,
+      ...newer,
+      note: mergedNote.text,
+      noteUpdatedAt: mergedNote.updatedAt,
+      noteDeletedAt: mergedNote.deletedAt,
+      studentNote: mergedStudentNote.text,
+      studentNoteUpdatedAt: mergedStudentNote.updatedAt,
+      studentNoteDeletedAt: mergedStudentNote.deletedAt,
+      checklistChecked:
+        newer.checklistChecked !== undefined
+          ? newer.checklistChecked
+          : other.checklistChecked !== undefined
+            ? other.checklistChecked
+            : [],
+      attachments: [...attMap.values()],
+      makeup: incomingWins
+        ? s.makeup !== undefined
+          ? s.makeup
+          : older.makeup
+        : older.makeup !== undefined
+          ? older.makeup
+          : s.makeup,
+      updatedAt: sStamp || oStamp || undefined,
+    };
+    if (!mergedSession.noteDeletedAt) delete mergedSession.noteDeletedAt;
+    if (!mergedSession.studentNoteDeletedAt) delete mergedSession.studentNoteDeletedAt;
+    if (removedAttachmentIds.length) mergedSession.removedAttachmentIds = removedAttachmentIds;
+    else delete mergedSession.removedAttachmentIds;
+    sessions.set(s.id, mergedSession);
+  }
+  const preferred = incomingNewer ? incoming : prev;
+  const other = incomingNewer ? prev : incoming;
+  const payments = mergePayments(preferred.payments, other.payments, incomingNewer);
+  const monthlyGoals = mergeMonthlyGoals(preferred.monthlyGoals, other.monthlyGoals, incomingNewer);
+  return {
+    ...other,
+    ...preferred,
+    linkedUid: preferred.linkedUid || other.linkedUid,
+    joinCode: preferred.joinCode || other.joinCode,
+    payments,
+    sessions: [...sessions.values()],
+    removedSessionIds,
+    ...(Object.keys(monthlyGoals).length ? { monthlyGoals } : {}),
+  };
+}
+
+function mergeStudentsWorker(current, incoming, incomingNewer) {
+  const map = new Map();
+  for (const s of current || []) {
+    if (s?.id) map.set(s.id, s);
+  }
+  for (const s of incoming || []) {
+    if (!s?.id) continue;
+    const prev = map.get(s.id);
+    map.set(s.id, prev ? mergeStudent(prev, s, incomingNewer) : s);
+  }
+  return [...map.values()];
+}
+
+function nonEmptyBank(b) {
+  return b && typeof b === 'object' && (String(b.bankName || '').trim() || String(b.accountNumber || '').trim() || String(b.accountHolder || '').trim());
+}
+
+function packBanksWorker(bank, banks) {
+  const raw = Array.isArray(banks) ? banks : nonEmptyBank(bank) ? [bank] : [];
+  const list = raw.filter(nonEmptyBank).slice(0, 2);
+  return {
+    banks: list,
+    bank: list[0] || { id: '', bankName: '', accountNumber: '', accountHolder: '' },
+  };
+}
+
+function mergeBanksWorker(preferred, fallback) {
+  const pref = packBanksWorker(preferred?.bank, preferred?.banks);
+  const fall = packBanksWorker(fallback?.bank, fallback?.banks);
+  const prefStamp = String(preferred?.banksUpdatedAt || '');
+  const fallStamp = String(fallback?.banksUpdatedAt || '');
+  if (prefStamp || fallStamp) {
+    const winner = prefStamp >= fallStamp ? pref : fall;
+    const loser = prefStamp >= fallStamp ? fall : pref;
+    const banksUpdatedAt = prefStamp >= fallStamp ? prefStamp : fallStamp;
+    if (winner.banks.length || (prefStamp && prefStamp >= fallStamp)) {
+      return { ...winner, banksUpdatedAt };
+    }
+    return { ...loser, banksUpdatedAt };
+  }
+  if (pref.banks.length) return pref;
+  return fall;
+}
+
+export function mergeStudio(current, incoming) {
   if (!current) return incoming;
   if (!incoming) return current;
   const incomingNewer = (incoming.version || 0) >= (current.version || 0);
@@ -223,7 +443,7 @@ function mergeStudio(current, incoming) {
   const removedStudents = mergeRemovedStudents(current.removedStudents, incoming.removedStudents);
   const removedStudentIds = new Set(removedStudents.map((s) => s.id));
 
-  let students = mergeById(current.students, incoming.students, incomingNewer).filter(
+  let students = mergeStudentsWorker(current.students, incoming.students, incomingNewer).filter(
     (s) => s?.id && !removedStudentIds.has(s.id)
   );
   if (incomingNewer && Array.isArray(incoming.students) && incoming.students.length) {
@@ -231,8 +451,8 @@ function mergeStudio(current, incoming) {
     students = students.filter((s) => incomingIds.has(s.id));
   }
 
-  const newer = incomingNewer ? incoming : current;
   const accounts = mergeById(current.accounts, incoming.accounts, incomingNewer);
+  const bankMerged = mergeBanksWorker(incomingNewer ? incoming : current, incomingNewer ? current : incoming);
 
   return {
     version: Math.max(current.version || 0, incoming.version || 0),
@@ -248,8 +468,7 @@ function mergeStudio(current, incoming) {
     removedOpenSlots,
     removedClosureIds,
     removedStudents,
-    bank: newer.bank || current.bank || incoming.bank,
-    banks: Array.isArray(newer.banks) && newer.banks.length ? newer.banks : current.banks || incoming.banks || [],
+    ...bankMerged,
   };
 }
 
@@ -465,7 +684,7 @@ export default {
       const current = await loadStudioFromKv(env);
       const merged = mergeStudio(current, incoming);
       await saveStudioToKv(env, merged);
-      return json(200, { ok: true, version: merged.version || 0, studio: merged });
+      return json(200, { ok: true, version: merged.version || 0, keys: Object.keys(merged).sort(), studio: merged });
     }
 
     if (req.method === 'POST' && url.pathname === '/subscribe') {
