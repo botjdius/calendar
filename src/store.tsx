@@ -34,6 +34,7 @@ import {
   applyStudentWrite,
   dropStudentsMissingFrom,
   fetchCloud,
+  getLastCloudError,
   instructorPasswordMatches,
   isCloudConfigured,
   joinCodeBlocked,
@@ -1432,7 +1433,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return true;
     }
     if (isCloudConfigured) {
-      throw new Error('클라우드에 저장하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
+      const detail = getLastCloudError();
+      console.error('[persistShared] cloud save failed:', detail || 'unknown error');
+      throw new Error(
+        detail
+          ? `클라우드에 저장하지 못했습니다. (${detail})`
+          : '클라우드에 저장하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.'
+      );
     }
     return true;
   }
@@ -2595,7 +2602,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (firebaseOn) {
         await setDoc(doc(db!, 'announcements', item.id), item);
       } else {
-        await persistShared({ announcements: [item] });
+        try {
+          await persistShared({ announcements: [item] });
+        } catch (err) {
+          console.error('[sendAnnouncement] persistShared failed:', err);
+          throw err;
+        }
       }
       const targets = roster.filter((student) => studentIds.includes(student.id));
       try {

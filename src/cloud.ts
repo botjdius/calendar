@@ -848,6 +848,13 @@ function requestIds(list?: { id: string }[]) {
   return new Set((list || []).map((item) => item.id).filter(Boolean));
 }
 
+const RENTRY_SOFT_MAX = 180_000;
+let lastCloudError = '';
+
+export function getLastCloudError() {
+  return lastCloudError;
+}
+
 async function writeRentry(body: StudioCloud): Promise<boolean> {
   if (!RENTRY_ID) return false;
   const payload = JSON.stringify(body);
@@ -861,10 +868,18 @@ async function writeRentry(body: StudioCloud): Promise<boolean> {
       },
       45000
     );
-    if (!res.ok) return false;
-    const data = (await res.json().catch(() => ({}))) as { status?: string | number };
-    return String(data.status || '') === '200';
-  } catch {
+    const data = (await res.json().catch(() => ({}))) as { status?: string | number; content?: unknown };
+    if (!res.ok || String(data.status || '') !== '200') {
+      const msg = `rentry HTTP ${res.status} / status ${String(data.status || '?')} (len=${payload.length}): ${JSON.stringify(data.content ?? data).slice(0, 160)}`;
+      lastCloudError = msg;
+      console.error('[cloud] writeRentry failed:', msg);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    const msg = `rentry error (len=${payload.length}): ${err instanceof Error ? err.message : String(err)}`;
+    lastCloudError = msg;
+    console.error('[cloud] writeRentry exception:', msg);
     return false;
   }
 }
@@ -872,30 +887,45 @@ async function writeRentry(body: StudioCloud): Promise<boolean> {
 async function writeExtendsclass(body: StudioCloud): Promise<boolean> {
   if (!CLOUD_URL) return false;
   const payload = JSON.stringify(body);
-  if (payload.length > EXTENDSCLASS_MAX) return false;
+  if (payload.length > EXTENDSCLASS_MAX) {
+    console.warn(`[cloud] writeExtendsclass skipped: len=${payload.length} > ${EXTENDSCLASS_MAX}`);
+    return false;
+  }
   const attempts: RequestInit[] = [
     { method: 'PUT', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: payload },
     { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: payload },
   ];
+  let lastStatus = 0;
   for (const init of attempts) {
     try {
       const res = await timed(CLOUD_URL, init, 12000);
+      lastStatus = res.status;
       if (res.ok) return true;
-    } catch {
-      // try the next content type
+    } catch (err) {
+      lastCloudError = `extendsclass error: ${err instanceof Error ? err.message : String(err)}`;
     }
+  }
+  if (lastStatus) {
+    const msg = `extendsclass HTTP ${lastStatus} (len=${payload.length})`;
+    lastCloudError = lastCloudError ? `${lastCloudError}; ${msg}` : msg;
+    console.error('[cloud] writeExtendsclass failed:', msg);
   }
   return false;
 }
 
 export async function putCloud(shared: SharedBlob): Promise<boolean> {
   if (!RENTRY_ID && !CLOUD_URL) return false;
+  lastCloudError = '';
   try {
     const incoming = await studioFromShared(shared);
     incoming.students = stripDataUriAttachments(await externalizeStudents(incoming.students));
     const current = await fetchCloud();
-    const merged = current ? mergeStudio(current, incoming) : incoming;
+    let merged = current ? mergeStudio(current, incoming) : incoming;
     merged.version = Math.max(merged.version || 0, incoming.version || 0, current?.version || 0);
+    if (JSON.stringify(merged).length > RENTRY_SOFT_MAX && merged.pushSubscriptions?.length) {
+      // Cloud web push subscriptions are persisted in Cloudflare push-worker; omit dead weight in rentry.
+      merged = { ...merged, pushSubscriptions: [] };
+    }
     const rentryOk = await writeRentry(merged);
     if (rentryOk) {
       void writeExtendsclass(merged);
@@ -915,7 +945,10 @@ export async function putCloud(shared: SharedBlob): Promise<boolean> {
     }
     await writeRentry(mergeStudio(verify, incoming));
     return true;
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    lastCloudError = msg;
+    console.error('[cloud] putCloud exception:', msg);
     return false;
   }
 }
