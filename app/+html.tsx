@@ -11,7 +11,7 @@ const css = `
     width: 100%;
     margin: 0;
     padding: 0;
-    background: #F2F4F3;
+    background: #F5F6F7;
   }
   @supports (height: 100dvh) {
     html, body, #root {
@@ -42,7 +42,7 @@ export default function Root({ children }: { children: React.ReactNode }) {
           name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
         />
-        <meta name="theme-color" content="#F2F4F3" />
+        <meta name="theme-color" content="#F5F6F7" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />

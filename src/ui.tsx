@@ -300,6 +300,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paper,
     borderRadius: radius.lg,
     padding: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
     marginBottom: 12,
   },
   field: { marginBottom: 12 },

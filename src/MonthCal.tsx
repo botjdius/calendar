@@ -116,7 +116,7 @@ export function MonthCal({
                           : k === 'slot'
                             ? colors.gold
                             : k === 'makeup'
-                              ? colors.blue
+                              ? colors.moss
                               : colors.pine,
                     }}
                   />
@@ -131,7 +131,7 @@ export function MonthCal({
           {[
             { label: '휴강', color: colors.wine },
             { label: '빈시간', color: colors.gold },
-            { label: '보강', color: colors.blue },
+            { label: '보강', color: colors.moss },
             { label: '레슨', color: colors.pine },
           ].map((item) => (
             <View key={item.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
