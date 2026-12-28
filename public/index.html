@@ -11,13 +11,13 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="쟝쟝" />
     <meta name="application-name" content="쟝쟝" />
-    <link rel="manifest" href="/manifest.json" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/calendar/manifest.json" />
+    <link rel="apple-touch-icon" href="/calendar/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/calendar/apple-touch-icon.png" />
     <script>
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function (error) {
+          navigator.serviceWorker.register('/calendar/sw.js', { scope: '/calendar/' }).catch(function (error) {
             console.error('Service worker registration failed:', error);
           });
         });
