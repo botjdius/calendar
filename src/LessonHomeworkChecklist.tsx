@@ -78,7 +78,7 @@ function ChecklistRow({
           {
             width: 28,
             height: 28,
-            borderRadius: 8,
+            borderRadius: 0,
             borderWidth: 2,
             borderColor: checked ? colors.moss : colors.muted,
             backgroundColor: checked ? colors.mossSoft : 'transparent',

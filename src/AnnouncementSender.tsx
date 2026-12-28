@@ -141,7 +141,7 @@ export function AnnouncementSender({ students }: { students: Student[] }) {
                 flex: 1,
                 borderWidth: 1,
                 borderColor: active ? colors.pine : colors.line,
-                backgroundColor: active ? colors.pineSoft : '#fff',
+                backgroundColor: active ? colors.pineSoft : colors.paper,
                 borderRadius: radius.md,
                 paddingVertical: 11,
                 alignItems: 'center',
@@ -182,15 +182,15 @@ export function AnnouncementSender({ students }: { students: Student[] }) {
                       style={{
                         width: 22,
                         height: 22,
-                        borderRadius: 6,
+                        borderRadius: 0,
                         borderWidth: 2,
                         borderColor: selected ? colors.pine : colors.line,
-                        backgroundColor: selected ? colors.pine : '#fff',
+                        backgroundColor: selected ? colors.pine : colors.paper,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
                     >
-                      <Text style={{ color: '#fff', fontWeight: '900' }}>{selected ? '✓' : ''}</Text>
+                      <Text style={{ color: colors.onAccent, fontWeight: '900' }}>{selected ? '✓' : ''}</Text>
                     </View>
                     <Text style={{ flex: 1, color: colors.ink, fontWeight: '800' }}>{student.name}</Text>
                     <Text style={{ color: enabled ? colors.moss : colors.muted, fontWeight: '700', fontSize: 12 }}>

@@ -88,7 +88,7 @@ export function LessonContentView({ note, checkedIds, interactive, onToggleItem 
           backgroundColor: colors.notesBg,
           borderLeftWidth: 3,
           borderLeftColor: colors.notesBar,
-          borderRadius: 10,
+          borderRadius: 0,
           padding: 12,
         }}
       >
@@ -104,7 +104,7 @@ export function LessonContentView({ note, checkedIds, interactive, onToggleItem 
         backgroundColor: colors.notesBg,
         borderLeftWidth: 3,
         borderLeftColor: colors.notesBar,
-        borderRadius: 10,
+        borderRadius: 0,
         padding: 12,
       }}
     >

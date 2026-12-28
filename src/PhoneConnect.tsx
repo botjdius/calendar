@@ -77,7 +77,7 @@ export function PhoneConnect() {
           <Image
             accessibilityLabel="아이폰 접속 QR"
             source={{ uri: `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(lanExpo)}` }}
-            style={{ width: 180, height: 180, alignSelf: 'center', marginVertical: 12, backgroundColor: '#fff' }}
+            style={{ width: 180, height: 180, alignSelf: 'center', marginVertical: 12, backgroundColor: colors.onAccent }}
           />
         </>
       ) : (

@@ -7,7 +7,7 @@ import { ScrollPad } from '../../../src/ScrollPad';
 import { originalLessonStamp } from '../../../src/makeup';
 import { formatTime12, hideFromLessonCheck, isHolidaySession, lessonCheckHolidayDays, lessonCheckPayNotes, lessonDisplayDate, normalizeTime, parseIso, splitSessionsAroundToday, todayIso, WEEKDAYS } from '../../../src/schedule';
 import { useStore } from '../../../src/store';
-import { colors, radius } from '../../../src/theme';
+import { colors, radius, titleBar } from '../../../src/theme';
 import type { CycleIndex, LessonSession, Student } from '../../../src/types';
 import { Button, Card, Field, Fold, Screen } from '../../../src/ui';
 
@@ -242,14 +242,14 @@ export default function InstructorHome() {
               }}
             >
               {holidayRow ? (
-                <View style={{ width: 22, height: 22, borderRadius: 4, backgroundColor: colors.wineSoft }} />
+                <View style={{ width: 22, height: 22, borderRadius: 0, backgroundColor: colors.wineSoft }} />
               ) : (
                 <Pressable
                   onPress={() => toggleAttend(row.student, row.session)}
                   style={{
                     width: 22,
                     height: 22,
-                    borderRadius: 4,
+                    borderRadius: 0,
                     borderWidth: 2,
                     borderColor: missed ? colors.wine : done ? colors.pine : colors.ink,
                     backgroundColor: missed ? colors.wine : done ? colors.pine : colors.paper,
@@ -258,9 +258,9 @@ export default function InstructorHome() {
                   }}
                 >
                   {missed ? (
-                    <Text style={{ color: '#fff', fontWeight: '800', fontSize: 13, lineHeight: 16 }}>x</Text>
+                    <Text style={{ color: colors.onAccent, fontWeight: '800', fontSize: 13, lineHeight: 16 }}>x</Text>
                   ) : done ? (
-                    <Text style={{ color: '#fff', fontWeight: '800', fontSize: 14 }}>✓</Text>
+                    <Text style={{ color: colors.onAccent, fontWeight: '800', fontSize: 14 }}>✓</Text>
                   ) : null}
                 </Pressable>
               )}
@@ -287,15 +287,11 @@ export default function InstructorHome() {
     }
     return (
       <View key={`up-${date}`} style={{ marginBottom: 12 }}>
-        <View style={{ alignItems: 'center', marginBottom: 8 }}>
+        <View style={{ alignItems: 'flex-start', marginBottom: 8 }}>
           <View
             style={{
-              borderWidth: 1,
-              borderColor: colors.ink,
-              borderRadius: 999,
-              paddingHorizontal: 16,
-              paddingVertical: 6,
-              backgroundColor: colors.paper,
+              ...titleBar,
+              paddingVertical: 2,
               marginBottom: 12,
             }}
           >
@@ -324,11 +320,11 @@ export default function InstructorHome() {
                     style={{
                       paddingHorizontal: 10,
                       paddingVertical: 8,
-                      borderRadius: 10,
+                      borderRadius: 0,
                       backgroundColor: weekday === i ? colors.pine : colors.pineSoft,
                     }}
                   >
-                    <Text style={{ color: weekday === i ? '#fff' : colors.pine, fontWeight: '800' }}>{w}</Text>
+                    <Text style={{ color: weekday === i ? colors.onAccent : colors.pine, fontWeight: '800' }}>{w}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -342,12 +338,12 @@ export default function InstructorHome() {
                     style={{
                       flex: 1,
                       paddingVertical: 10,
-                      borderRadius: 10,
+                      borderRadius: 0,
                       alignItems: 'center',
                       backgroundColor: startCycle === n ? colors.clay : colors.claySoft,
                     }}
                   >
-                    <Text style={{ color: startCycle === n ? '#fff' : colors.clay, fontWeight: '800' }}>{n}</Text>
+                    <Text style={{ color: startCycle === n ? colors.onAccent : colors.clay, fontWeight: '800' }}>{n}</Text>
                   </Pressable>
                 ))}
               </View>

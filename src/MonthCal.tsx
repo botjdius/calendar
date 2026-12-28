@@ -87,7 +87,7 @@ export function MonthCal({
                 style={{
                   width: 26,
                   height: 26,
-                  borderRadius: 13,
+                  borderRadius: 0,
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: isToday ? colors.clay : 'transparent',
@@ -96,7 +96,7 @@ export function MonthCal({
                 <Text
                   style={{
                     fontWeight: isToday ? '800' : '600',
-                    color: isToday ? '#FFFFFF' : inMonth ? colors.ink : colors.line,
+                    color: isToday ? colors.onAccent : inMonth ? colors.ink : colors.line,
                   }}
                 >
                   {d.getDate()}
@@ -146,7 +146,7 @@ export function DateField({
       <Pressable
         onPress={() => setOpen(!open)}
         style={{
-          backgroundColor: '#fff',
+          backgroundColor: colors.paper,
           borderWidth: 1,
           borderColor: colors.line,
           borderRadius: radius.sm,
@@ -225,11 +225,11 @@ export function TimeField({
             style={{
               paddingHorizontal: 12,
               paddingVertical: 8,
-              borderRadius: 10,
+              borderRadius: 0,
               backgroundColor: empty ? colors.pine : colors.pineSoft,
             }}
           >
-            <Text style={{ color: empty ? '#fff' : colors.pine, fontWeight: '800' }}>종일</Text>
+            <Text style={{ color: empty ? colors.onAccent : colors.pine, fontWeight: '800' }}>종일</Text>
           </Pressable>
         ) : null}
         {(['오전', '오후'] as const).map((label12, idx) => {
@@ -242,11 +242,11 @@ export function TimeField({
               style={{
                 paddingHorizontal: 14,
                 paddingVertical: 8,
-                borderRadius: 10,
+                borderRadius: 0,
                 backgroundColor: on ? colors.pine : colors.pineSoft,
               }}
             >
-              <Text style={{ color: on ? '#fff' : colors.pine, fontWeight: '800' }}>{label12}</Text>
+              <Text style={{ color: on ? colors.onAccent : colors.pine, fontWeight: '800' }}>{label12}</Text>
             </Pressable>
           );
         })}
@@ -261,14 +261,14 @@ export function TimeField({
               style={{
                 minWidth: 44,
                 paddingVertical: 8,
-                borderRadius: 10,
+                borderRadius: 0,
                 alignItems: 'center',
                 backgroundColor: on ? colors.clay : colors.paper,
                 borderWidth: 1,
                 borderColor: on ? colors.clay : colors.line,
               }}
             >
-              <Text style={{ color: on ? '#fff' : colors.ink, fontWeight: '800' }}>{h}</Text>
+              <Text style={{ color: on ? colors.onAccent : colors.ink, fontWeight: '800' }}>{h}</Text>
             </Pressable>
           );
         })}
@@ -283,14 +283,14 @@ export function TimeField({
               style={{
                 minWidth: 44,
                 paddingVertical: 8,
-                borderRadius: 10,
+                borderRadius: 0,
                 alignItems: 'center',
                 backgroundColor: on ? colors.clay : colors.paper,
                 borderWidth: 1,
                 borderColor: on ? colors.clay : colors.line,
               }}
             >
-              <Text style={{ color: on ? '#fff' : colors.ink, fontWeight: '800' }}>{m}분</Text>
+              <Text style={{ color: on ? colors.onAccent : colors.ink, fontWeight: '800' }}>{m}분</Text>
             </Pressable>
           );
         })}

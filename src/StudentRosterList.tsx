@@ -50,8 +50,9 @@ function StudentName({ student, color }: { student: Student; color: string }) {
         style={{
           paddingHorizontal: 8,
           paddingVertical: 3,
-          borderRadius: 999,
-          backgroundColor: linked ? colors.pineSoft : colors.line,
+          borderRadius: radius.sm,
+          borderWidth: 1,
+          borderColor: linked ? colors.pine : colors.cardLine,
         }}
       >
         <Text

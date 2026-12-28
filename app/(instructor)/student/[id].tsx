@@ -541,11 +541,11 @@ export default function StudentDetail() {
                   style={{
                     paddingHorizontal: 10,
                     paddingVertical: 8,
-                    borderRadius: 10,
+                    borderRadius: 0,
                     backgroundColor: weekday === i ? colors.pine : colors.pineSoft,
                   }}
                 >
-                  <Text style={{ color: weekday === i ? '#fff' : colors.pine, fontWeight: '800' }}>{w}</Text>
+                  <Text style={{ color: weekday === i ? colors.onAccent : colors.pine, fontWeight: '800' }}>{w}</Text>
                 </Pressable>
               ))}
             </View>
@@ -569,12 +569,12 @@ export default function StudentDetail() {
                   style={{
                     flex: 1,
                     paddingVertical: 10,
-                    borderRadius: 10,
+                    borderRadius: 0,
                     alignItems: 'center',
                     backgroundColor: startCycle === n ? colors.clay : colors.claySoft,
                   }}
                 >
-                  <Text style={{ color: startCycle === n ? '#fff' : colors.clay, fontWeight: '800' }}>{n}회</Text>
+                  <Text style={{ color: startCycle === n ? colors.onAccent : colors.clay, fontWeight: '800' }}>{n}회</Text>
                 </Pressable>
               ))}
             </View>
@@ -636,11 +636,11 @@ export default function StudentDetail() {
                   style={{
                     paddingHorizontal: 14,
                     paddingVertical: 10,
-                    borderRadius: 10,
+                    borderRadius: 0,
                     backgroundColor: addPack === pack ? colors.pine : colors.pineSoft,
                   }}
                 >
-                  <Text style={{ color: addPack === pack ? '#fff' : colors.pine, fontWeight: '800' }}>{pack + 1}묶음</Text>
+                  <Text style={{ color: addPack === pack ? colors.onAccent : colors.pine, fontWeight: '800' }}>{pack + 1}묶음</Text>
                 </Pressable>
               ))}
             </View>
@@ -653,12 +653,12 @@ export default function StudentDetail() {
                   style={{
                     flex: 1,
                     paddingVertical: 10,
-                    borderRadius: 10,
+                    borderRadius: 0,
                     alignItems: 'center',
                     backgroundColor: addCycle === n ? colors.clay : colors.claySoft,
                   }}
                 >
-                  <Text style={{ color: addCycle === n ? '#fff' : colors.clay, fontWeight: '800' }}>{n}회</Text>
+                  <Text style={{ color: addCycle === n ? colors.onAccent : colors.clay, fontWeight: '800' }}>{n}회</Text>
                 </Pressable>
               ))}
             </View>

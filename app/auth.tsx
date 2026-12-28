@@ -264,12 +264,12 @@ function RoleChip({ label, active, onPress }: { label: string; active: boolean; 
       style={{
         flex: 1,
         paddingVertical: 10,
-        borderRadius: 12,
+        borderRadius: 0,
         alignItems: 'center',
         backgroundColor: active ? colors.pine : colors.pineSoft,
       }}
     >
-      <Text style={{ color: active ? '#fff' : colors.pine, fontWeight: '800' }}>{label}</Text>
+      <Text style={{ color: active ? colors.onAccent : colors.pine, fontWeight: '800' }}>{label}</Text>
     </Pressable>
   );
 }
