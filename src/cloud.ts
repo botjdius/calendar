@@ -940,6 +940,10 @@ export async function putCloud(shared: SharedBlob): Promise<boolean> {
         compact = compact.slice(0, -1);
         merged = { ...merged, pushSubscriptions: compact };
       }
+      console.info('[cloud] compacted pushSubscriptions:', {
+        kept: compact.length,
+        totalLen: JSON.stringify(merged).length,
+      });
     }
     const rentryOk = await writeRentry(merged);
     if (rentryOk) {

@@ -211,9 +211,10 @@ function pushBody(payload) {
 
 async function sendPush(env, targets, payload) {
   const keys = vapid(env);
-  if (!keys) return { sent: 0, gone: [] };
+  if (!keys) return { sent: 0, failed: targets.length, gone: [] };
   const gone = [];
   let sent = 0;
+  let failed = 0;
   await Promise.all(
     targets.map(async (item) => {
       try {
@@ -223,11 +224,17 @@ async function sendPush(env, targets, payload) {
         };
         const built = await buildPushPayload(message, item.subscription, keys);
         const res = await fetch(item.subscription.endpoint, built);
-        if (res.status === 404 || res.status === 410) gone.push(item.endpoint);
-        else if (res.ok || res.status === 201) sent += 1;
-        else console.log('push-result', res.status);
+        if (res.status === 404 || res.status === 410) {
+          gone.push(item.endpoint);
+          failed += 1;
+        } else if (res.ok || res.status === 201) {
+          sent += 1;
+        } else {
+          failed += 1;
+          console.log('push-result', res.status);
+        }
       } catch {
-        // skip broken endpoints
+        failed += 1;
       }
     })
   );
@@ -236,7 +243,7 @@ async function sendPush(env, targets, payload) {
     const next = dedicated.filter((item) => !gone.includes(item.endpoint));
     if (env.PUSH_SUBS && next.length !== dedicated.length) await saveDedicated(env, next);
   }
-  return { sent, gone };
+  return { sent, failed, gone };
 }
 
 export default {
@@ -298,7 +305,14 @@ export default {
             : '이 기기의 푸시 구독이 없습니다. 알림 켜기를 다시 눌러 주세요.',
         });
       }
-      return json(200, { ok: true, sent: result.sent });
+      return json(200, {
+        ok: true,
+        sent: result.sent,
+        failed: result.failed,
+        gone: result.gone.length,
+        matched: targets.length,
+        total: list.length,
+      });
     }
 
     if (req.method === 'POST' && url.pathname === '/notify') {
@@ -317,7 +331,14 @@ export default {
         url: body.url || '/',
         tag: body.tag || 'jyang-jyang-message',
       });
-      return json(200, { ok: true, sent: result.sent });
+      return json(200, {
+        ok: true,
+        sent: result.sent,
+        failed: result.failed,
+        gone: result.gone.length,
+        matched: targets.length,
+        total: list.length,
+      });
     }
 
     return json(404, { error: 'not found' });

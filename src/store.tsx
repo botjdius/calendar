@@ -2611,13 +2611,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }
       const targets = roster.filter((student) => studentIds.includes(student.id));
+      const linkedUids = targets
+        .map((student) => student.linkedUid)
+        .filter((uid): uid is string => Boolean(uid));
+      console.info('[sendAnnouncement] calling sendCloudPush:', {
+        studentIds,
+        linkedUids,
+        url: serviceWorkerScope,
+        tag: `announcement-${item.id}`,
+      });
       try {
         const result = await sendCloudPush({
           audience: 'students',
           studentIds,
-          linkedUids: targets
-            .map((student) => student.linkedUid)
-            .filter((uid): uid is string => Boolean(uid)),
+          linkedUids,
           title,
           body,
           url: serviceWorkerScope,

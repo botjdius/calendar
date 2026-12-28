@@ -100,14 +100,21 @@ export async function sendCloudPush(payload: CloudPushPayload) {
     console.error(`[cloudPush] sendCloudPush HTTP ${res.status}:`, msg);
     throw new Error(msg);
   }
-  const data = (await res.json().catch(() => ({}))) as { sent?: number };
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    sent?: number;
+    matched?: number;
+    total?: number;
+    failed?: number;
+    gone?: number;
+  };
   const sent = Number(data.sent || 0);
-  if (!sent) {
-    console.warn('[cloudPush] /notify returned sent=0 (no matching pushSubscriptions?)', {
-      audience: payload.audience,
-      studentIds: payload.studentIds?.length || 0,
-      linkedUids: payload.linkedUids?.length || 0,
-    });
-  }
+  console.info('[cloudPush] /notify response:', {
+    status: res.status,
+    ...data,
+    sent,
+    studentIds: payload.studentIds?.length || 0,
+    linkedUids: payload.linkedUids?.length || 0,
+  });
   return { sent };
 }
