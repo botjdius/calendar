@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { fetchCloudVapidPublicKey, requestCloudPushTest, saveCloudPushSubscription } from './cloudPush';
-import { serviceWorkerScope, serviceWorkerUrl, vapidPublicKey } from './config';
+import { baseUrl, serviceWorkerScope, serviceWorkerUrl, vapidPublicKey } from './config';
 import { fetchVapidPublicKey, requestHubPushTest, savePushSubscription } from './hub';
 import { normalizePushSubscription, type PushSubscriptionRecord } from './pushStore';
 
@@ -132,6 +132,7 @@ export async function enableWebPush(ctx: PushContext = {}): Promise<WebPushResul
   const registration = await navigator.serviceWorker.register(serviceWorkerUrl, {
     scope: serviceWorkerScope,
   });
+  await registration.update().catch(() => {});
   await navigator.serviceWorker.ready;
 
   const publicKey = await resolveVapidKey(ctx.hubBase);
@@ -211,9 +212,9 @@ export async function showWebPushTest(ctx: PushContext = {}) {
   const registration = await navigator.serviceWorker.ready;
   await registration.showNotification('쟝쟝 알림 테스트', {
     body: '앱이 열려 있을 때만 보이는 테스트입니다. 알림 켜기를 다시 누르면 닫아도 받을 수 있습니다.',
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: `${baseUrl}/icon-192.png`,
+    badge: `${baseUrl}/icon-192.png`,
     tag: 'jyang-jyang-test',
-    data: { url: '/' },
+    data: { url: serviceWorkerScope },
   });
 }

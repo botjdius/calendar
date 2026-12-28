@@ -4,7 +4,7 @@ import { useStore } from './store';
 import { syncWebPushIfAllowed } from './webPush';
 
 export function WebPushListener() {
-  const { ready, user, hubUrl } = useStore();
+  const { ready, user, hubUrl, persistPushSubscription } = useStore();
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !ready || !user) return;
@@ -13,8 +13,9 @@ export function WebPushListener() {
       uid: user.uid,
       role: user.role,
       studentId: user.studentId,
+      persistSubscription: persistPushSubscription,
     });
-  }, [ready, user?.uid, user?.role, user?.studentId, hubUrl]);
+  }, [ready, user?.uid, user?.role, user?.studentId, hubUrl, persistPushSubscription]);
 
   return null;
 }

@@ -1,4 +1,5 @@
 import { notifyCloudPush } from './cloudPush';
+import { serviceWorkerScope } from './config';
 import { closureWhenLabel, openSlotWhenLabel, studentsAffectedByClosure, studentsEligibleForOpenSlot } from './schedule';
 import type { Closure, MakeupRequest, OpenSlot, Student } from './types';
 
@@ -21,7 +22,7 @@ export function makeupStudentPush(req: Pick<MakeupRequest, 'id' | 'studentId'>, 
     studentId: req.studentId,
     title,
     body,
-    url: '/',
+    url: serviceWorkerScope,
     tag: `makeup-${req.id}`,
   };
 }
@@ -31,7 +32,7 @@ export function feedbackInstructorPush() {
     audience: 'instructors' as const,
     title: '새 피드백',
     body: '레슨생 피드백이 도착했습니다.',
-    url: '/',
+    url: serviceWorkerScope,
     tag: 'feedback-new',
   };
 }
@@ -83,7 +84,7 @@ export function closureStudentsPush(
     linkedUids: students.map((student) => student.linkedUid).filter((uid): uid is string => Boolean(uid)),
     title: '휴강 안내',
     body: when ? `${when} 레슨·보강이 휴강입니다.` : '등록된 휴강이 있습니다.',
-    url: '/',
+    url: serviceWorkerScope,
     tag: `closure-${closure.id}`,
   };
 }
@@ -133,7 +134,7 @@ export function notifyClosureRemoval(
       uid: student.linkedUid || undefined,
       title: '휴강 취소',
       body: when ? `${when} 휴강이 취소되었습니다.` : '등록했던 휴강이 취소되었습니다.',
-      url: '/',
+      url: serviceWorkerScope,
       tag,
     });
   }

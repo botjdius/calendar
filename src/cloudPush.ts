@@ -52,7 +52,11 @@ export async function saveCloudPushSubscription(record: PushSubscriptionRecord) 
     headers: headers(),
     body: JSON.stringify({ gate: pushGate, ...record }),
   });
-  if (!res.ok) throw new Error(await readError(res, '푸시 구독을 클라우드에 저장하지 못했습니다.'));
+  if (!res.ok) {
+    const msg = await readError(res, '푸시 구독을 클라우드에 저장하지 못했습니다.');
+    console.warn(`[cloudPush] /subscribe HTTP ${res.status}:`, msg);
+    throw new Error(msg);
+  }
   return true;
 }
 
@@ -74,8 +78,12 @@ export async function notifyCloudPush(payload: CloudPushPayload) {
       headers: headers(),
       body: JSON.stringify({ gate: pushGate, ...payload }),
     });
+    if (!res.ok) {
+      console.error(`[cloudPush] /notify HTTP ${res.status}:`, await readError(res, 'push failed'));
+    }
     return res.ok;
-  } catch {
+  } catch (err) {
+    console.error('[cloudPush] /notify network error:', err);
     return false;
   }
 }
@@ -87,7 +95,19 @@ export async function sendCloudPush(payload: CloudPushPayload) {
     headers: headers(),
     body: JSON.stringify({ gate: pushGate, ...payload }),
   });
-  if (!res.ok) throw new Error(await readError(res, '공지사항을 보내지 못했습니다.'));
+  if (!res.ok) {
+    const msg = await readError(res, '공지사항을 보내지 못했습니다.');
+    console.error(`[cloudPush] sendCloudPush HTTP ${res.status}:`, msg);
+    throw new Error(msg);
+  }
   const data = (await res.json().catch(() => ({}))) as { sent?: number };
-  return { sent: Number(data.sent || 0) };
+  const sent = Number(data.sent || 0);
+  if (!sent) {
+    console.warn('[cloudPush] /notify returned sent=0 (no matching pushSubscriptions?)', {
+      audience: payload.audience,
+      studentIds: payload.studentIds?.length || 0,
+      linkedUids: payload.linkedUids?.length || 0,
+    });
+  }
+  return { sent };
 }

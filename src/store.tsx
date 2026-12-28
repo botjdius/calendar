@@ -62,7 +62,7 @@ import {
   studentSessionRevoked,
   unusedJoinCode,
 } from './cloud';
-import { INSTRUCTOR_INVITE_CODE, isFirebaseConfigured } from './config';
+import { INSTRUCTOR_INVITE_CODE, isFirebaseConfigured, serviceWorkerScope } from './config';
 import { toggleChecklistChecked } from './lessonChecklist';
 import { normalizeMonthlyGoalsStore } from './monthlyGoals';
 import { externalizeStudents, isFilePointer, releaseFilePointer } from './fileCloud.mjs';
@@ -251,6 +251,7 @@ type Store = {
   saveInstructorName: (name: string) => Promise<void>;
   setPackPayment: (studentId: string, pack: number, paid: boolean, paidAt?: string, paidSessionId?: string) => Promise<void>;
   registerWebPush: () => Promise<WebPushResult>;
+  persistPushSubscription: (record: PushSubscriptionRecord) => Promise<void>;
   sendWebPushTest: () => Promise<void>;
 };
 
@@ -2619,11 +2620,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .filter((uid): uid is string => Boolean(uid)),
           title,
           body,
-          url: '/',
+          url: serviceWorkerScope,
           tag: `announcement-${item.id}`,
         });
         return result.sent;
-      } catch {
+      } catch (err) {
+        console.error('[sendAnnouncement] sendCloudPush failed:', err);
         return 0;
       }
     },
@@ -3059,6 +3061,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ),
       });
       await rememberLogin({ role: 'instructor', name: next });
+    },
+    async persistPushSubscription(record) {
+      if (!user) return;
+      await persistShared({ pushSubscriptions: [record] });
     },
     async registerWebPush() {
       if (!user) throw new Error('로그인한 뒤 알림을 켜 주세요.');

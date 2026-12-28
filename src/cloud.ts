@@ -923,8 +923,23 @@ export async function putCloud(shared: SharedBlob): Promise<boolean> {
     let merged = current ? mergeStudio(current, incoming) : incoming;
     merged.version = Math.max(merged.version || 0, incoming.version || 0, current?.version || 0);
     if (JSON.stringify(merged).length > RENTRY_SOFT_MAX && merged.pushSubscriptions?.length) {
-      // Cloud web push subscriptions are persisted in Cloudflare push-worker; omit dead weight in rentry.
-      merged = { ...merged, pushSubscriptions: [] };
+      // Keep the newest subscription per uid so push-worker still has active targets under rentry's 200k limit.
+      const byUid = new Map<string, (typeof merged.pushSubscriptions)[number]>();
+      for (const sub of merged.pushSubscriptions) {
+        const key = sub.uid || sub.endpoint;
+        const prev = byUid.get(key);
+        if (!prev || String(sub.updatedAt || '') >= String(prev.updatedAt || '')) {
+          byUid.set(key, sub);
+        }
+      }
+      let compact = [...byUid.values()].sort((a, b) =>
+        String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+      );
+      merged = { ...merged, pushSubscriptions: compact };
+      while (compact.length > 0 && JSON.stringify(merged).length > 195_000) {
+        compact = compact.slice(0, -1);
+        merged = { ...merged, pushSubscriptions: compact };
+      }
     }
     const rentryOk = await writeRentry(merged);
     if (rentryOk) {
