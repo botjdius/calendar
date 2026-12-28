@@ -9,7 +9,7 @@ import { Button, Card, Fold } from './ui';
 
 const EXPO_LOCAL = 'http://localhost:8081';
 
-export function PhoneConnect() {
+export function PhoneConnect({ embedded = false }: { embedded?: boolean }) {
   const info = useLanInfo();
   const [copied, setCopied] = useState('');
 
@@ -24,9 +24,8 @@ export function PhoneConnect() {
     setTimeout(() => setCopied(''), 1600);
   }
 
-  return (
-    <Card>
-      <Fold title="접속 주소">
+  const body = (
+    <>
       <Text style={{ color: colors.muted, lineHeight: 22, marginBottom: 10 }}>
         {isFirebaseConfigured
           ? '클라우드에 연결되어 있습니다. 맥이 꺼져 있거나 다른 와이파이여도 강사 로그인만 하면 달력·설정·레슨생 상세를 어디서든 수정할 수 있습니다.'
@@ -99,7 +98,14 @@ export function PhoneConnect() {
           ))}
         </View>
       ) : null}
-      </Fold>
+    </>
+  );
+
+  if (embedded) return body;
+
+  return (
+    <Card>
+      <Fold title="접속 주소">{body}</Fold>
     </Card>
   );
 }

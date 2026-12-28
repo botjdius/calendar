@@ -1,14 +1,16 @@
-import { Alert, Platform, ScrollView, Text } from 'react-native';
+import { Alert, Platform, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { packBanks } from '../../src/hub';
 import { ScrollPad } from '../../src/ScrollPad';
 import { StudentFeedbackBox } from '../../src/StudentFeedbackBox';
 import { useStore } from '../../src/store';
 import { colors } from '../../src/theme';
-import { AccountCopy, Button, Card, Fold, Screen } from '../../src/ui';
+import { AccountCopy, Screen, SettingsGroup, SettingsRow } from '../../src/ui';
 import { WebPushSettings } from '../../src/WebPushSettings';
 
 export default function StudentSettings() {
   const { bank, banks, signOut, deleteMyAccount, sendFeedback } = useStore();
+  const bankCount = packBanks(bank, banks).banks.length;
 
   function confirmLeave() {
     const go = () => {
@@ -28,18 +30,21 @@ export default function StudentSettings() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
         <Screen title="설정" subtitle="입금 계좌와 익명 피드백, 로그아웃을 모았습니다.">
-          <Card>
-            <Text style={{ fontWeight: '800', fontSize: 16, color: colors.ink, marginBottom: 8 }}>입금 계좌</Text>
-            <AccountCopy bank={bank} banks={banks} embedded />
-          </Card>
-          <Card>
-            <Fold title="익명 피드백 보내기" plainTitle>
+          <SettingsGroup>
+            <SettingsRow first title="입금 계좌" value={`${bankCount}개`}>
+              <AccountCopy bank={bank} banks={banks} embedded />
+            </SettingsRow>
+            <SettingsRow title="익명 피드백 보내기">
               <StudentFeedbackBox onSend={sendFeedback} />
-            </Fold>
-          </Card>
-          <WebPushSettings />
-          <Button tone="wine" label="로그아웃" onPress={() => signOut()} />
-          <Button tone="ghost" label="탈퇴" onPress={confirmLeave} />
+            </SettingsRow>
+            <SettingsRow title="푸시 알림">
+              <WebPushSettings embedded />
+            </SettingsRow>
+          </SettingsGroup>
+          <SettingsGroup>
+            <SettingsRow first title="로그아웃" tone="wine" onPress={() => signOut()} />
+            <SettingsRow title="탈퇴" onPress={confirmLeave} />
+          </SettingsGroup>
           <ScrollPad />
         </Screen>
       </ScrollView>

@@ -157,11 +157,13 @@ export function Button({
   onPress,
   tone = 'pine',
   disabled,
+  compact,
 }: {
   label: string;
   onPress: () => void;
   tone?: 'pine' | 'clay' | 'wine' | 'ghost';
   disabled?: boolean;
+  compact?: boolean;
 }) {
   const bg =
     tone === 'clay'
@@ -178,12 +180,64 @@ export function Button({
       disabled={disabled}
       style={({ pressed }) => [
         styles.btn,
+        compact && styles.btnCompact,
         { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
         tone === 'ghost' && styles.btnGhost,
       ]}
     >
-      <Text style={[styles.btnText, { color }]}>{label}</Text>
+      <Text style={[styles.btnText, compact && styles.btnTextCompact, { color }]}>{label}</Text>
     </Pressable>
+  );
+}
+
+export function SettingsGroup({ children }: { children: ReactNode }) {
+  return <View style={styles.settingsGroup}>{children}</View>;
+}
+
+export function SettingsRow({
+  title,
+  value,
+  onPress,
+  defaultOpen = false,
+  first = false,
+  tone = 'default',
+  action,
+  children,
+}: {
+  title: string;
+  value?: string;
+  onPress?: () => void;
+  defaultOpen?: boolean;
+  first?: boolean;
+  tone?: 'default' | 'wine';
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const expandable = Boolean(children);
+  const interactive = expandable || Boolean(onPress);
+  const handlePress = () => {
+    if (expandable) setOpen((v) => !v);
+    else onPress?.();
+  };
+  return (
+    <View style={!first ? styles.settingsRowBorder : undefined}>
+      <Pressable
+        onPress={interactive ? handlePress : undefined}
+        disabled={!interactive}
+        style={({ pressed }) => [styles.settingsRow, interactive && pressed && { backgroundColor: colors.pineSoft }]}
+      >
+        <Text style={[styles.settingsTitle, tone === 'wine' && { color: colors.wine }]}>{title}</Text>
+        <View style={styles.settingsRight}>
+          {value ? <Text style={styles.settingsValue}>{value}</Text> : null}
+          {action}
+          {interactive ? (
+            <Text style={styles.settingsArrow}>{expandable ? (open ? '⌃' : '›') : '›'}</Text>
+          ) : null}
+        </View>
+      </Pressable>
+      {expandable && open ? <View style={styles.settingsBody}>{children}</View> : null}
+    </View>
   );
 }
 
@@ -318,16 +372,69 @@ const styles = StyleSheet.create({
   },
   btn: {
     borderRadius: radius.md,
-    paddingVertical: 14,
+    paddingVertical: 13,
     paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
-    minHeight: 48,
+    minHeight: 46,
     overflow: 'visible',
   },
+  btnCompact: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    minHeight: 36,
+    borderRadius: radius.sm,
+  },
   btnGhost: { borderWidth: 1, borderColor: colors.pine },
-  btnText: { fontWeight: '800', fontSize: 16, textAlign: 'center' },
+  btnText: { fontWeight: '800', fontSize: 15, textAlign: 'center' },
+  btnTextCompact: { fontSize: 14 },
+  settingsGroup: {
+    backgroundColor: colors.paper,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.line,
+    overflow: 'hidden',
+    marginBottom: 12,
+  },
+  settingsRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  settingsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  settingsTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.ink,
+    flexShrink: 1,
+  },
+  settingsRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  settingsValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.muted,
+  },
+  settingsArrow: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.muted,
+  },
+  settingsBody: {
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    paddingTop: 4,
+  },
   confirm: {
     backgroundColor: colors.wineSoft,
     borderRadius: radius.md,
@@ -357,21 +464,21 @@ const styles = StyleSheet.create({
   foldHit: { alignItems: 'center', paddingVertical: 8 },
   foldHitRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10 },
   foldTitle: {
-    fontWeight: '800',
-    fontSize: 16,
+    fontWeight: '700',
+    fontSize: 14,
     color: colors.muted,
-    marginBottom: 8,
+    marginBottom: 4,
     textAlign: 'center',
   },
   foldChevron: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.sm,
+    width: 28,
+    height: 28,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.bg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  foldChevronMark: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  foldChevronMark: { fontSize: 14, fontWeight: '800', color: colors.muted },
 });

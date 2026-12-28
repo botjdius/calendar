@@ -11,7 +11,7 @@ import { StudentRosterList } from '../../../src/StudentRosterList';
 import { useStore } from '../../../src/store';
 import { colors } from '../../../src/theme';
 import type { BankAccount, Student } from '../../../src/types';
-import { AccountCopy, Button, Card, Field, Fold, Pill, Screen } from '../../../src/ui';
+import { AccountCopy, Button, Field, Pill, Screen, SettingsGroup, SettingsRow } from '../../../src/ui';
 import { WebPushSettings } from '../../../src/WebPushSettings';
 
 function blankAccount(): BankAccount {
@@ -35,6 +35,9 @@ export default function Settings() {
   const [deleteError, setDeleteError] = useState('');
   const bankTouched = useRef(false);
   const appRegisteredCount = students.filter((student) => Boolean(student.linkedUid)).length;
+  const bankCount = packBanks(bank, banks).banks.length;
+  const syncShort =
+    syncMode === 'firebase' ? '클라우드' : syncMode === 'hub' ? '허브' : syncMode === 'cloud' ? '웹' : '로컬';
 
   useEffect(() => {
     if (user?.name) setInstructorName(user.name);
@@ -58,61 +61,60 @@ export default function Settings() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
         <Screen title="설정" subtitle="강사는 모든 레슨생 자료를 볼 수 있습니다.">
-          <Card>
-            <Fold title={`등록 레슨생 ${students.length}명 · 앱 등록 ${appRegisteredCount}명`}>
-            <Text style={{ color: colors.muted, fontWeight: '700', lineHeight: 22 }}>
-              앱 등록은 레슨생이 가입코드로 연결한 상태입니다. 이름을 누르면 상세로 가고, 휴대폰에서 길게 누르면 삭제 창이 열립니다.
-            </Text>
-            <StudentRosterList
-              students={students}
-              askDelete={askDelete}
-              busy={busyDelete}
-              error={deleteError}
-              onOpen={(id) => {
-                if (askDelete) return;
-                router.push({ pathname: '/(instructor)/student/[id]', params: { id } });
-              }}
-              onAskDelete={(student) => {
-                setDeleteError('');
-                setAskDelete(student);
-              }}
-              onCancel={() => {
-                setAskDelete(null);
-                setDeleteError('');
-              }}
-              onConfirm={async () => {
-                if (!askDelete || busyDelete) return;
-                setBusyDelete(true);
-                setDeleteError('');
-                try {
-                  await removeStudent(askDelete.id);
+          <SettingsGroup>
+            <SettingsRow
+              first
+              title="등록 레슨생"
+              value={`${students.length}명 · 앱 ${appRegisteredCount}`}
+            >
+              <Text style={{ color: colors.muted, fontWeight: '600', lineHeight: 20, marginBottom: 8 }}>
+                앱 등록은 레슨생이 가입코드로 연결한 상태입니다. 이름을 누르면 상세로 가고, 휴대폰에서 길게 누르면 삭제 창이 열립니다.
+              </Text>
+              <StudentRosterList
+                students={students}
+                askDelete={askDelete}
+                busy={busyDelete}
+                error={deleteError}
+                onOpen={(id) => {
+                  if (askDelete) return;
+                  router.push({ pathname: '/(instructor)/student/[id]', params: { id } });
+                }}
+                onAskDelete={(student) => {
+                  setDeleteError('');
+                  setAskDelete(student);
+                }}
+                onCancel={() => {
                   setAskDelete(null);
-                } catch (err) {
-                  setDeleteError(err instanceof Error ? err.message : '레슨생을 삭제하지 못했습니다.');
-                } finally {
-                  setBusyDelete(false);
-                }
-              }}
-            />
-            </Fold>
-          </Card>
-          <Card>
-            <AnnouncementSender students={students} />
-          </Card>
-          <Card>
-            <Fold title={feedback.length ? `익명 피드백 (${feedback.length})` : '익명 피드백'}>
-            <Text style={{ color: colors.muted, fontWeight: '700', lineHeight: 22, marginBottom: 8 }}>
-              레슨생이 이름 없이 보낸 말입니다. 누가 적었는지는 알 수 없습니다.
-            </Text>
-            <Button
-              label={feedback.length ? `피드백 모아보기 (${feedback.length})` : '피드백 모아보기'}
-              tone="clay"
+                  setDeleteError('');
+                }}
+                onConfirm={async () => {
+                  if (!askDelete || busyDelete) return;
+                  setBusyDelete(true);
+                  setDeleteError('');
+                  try {
+                    await removeStudent(askDelete.id);
+                    setAskDelete(null);
+                  } catch (err) {
+                    setDeleteError(err instanceof Error ? err.message : '레슨생을 삭제하지 못했습니다.');
+                  } finally {
+                    setBusyDelete(false);
+                  }
+                }}
+              />
+            </SettingsRow>
+            <SettingsRow title="공지사항 보내기">
+              <AnnouncementSender students={students} embedded />
+            </SettingsRow>
+            <SettingsRow
+              title="익명 피드백"
+              value={feedback.length ? `${feedback.length}건` : '없음'}
               onPress={() => router.push('/(instructor)/feedback')}
             />
-            </Fold>
-          </Card>
-          <Card>
-            <Fold
+          </SettingsGroup>
+
+          <SettingsGroup>
+            <SettingsRow
+              first
               title="입금계좌 등록"
               action={
                 drafts.length < BANK_MAX ? (
@@ -122,7 +124,7 @@ export default function Settings() {
                       setDrafts((prev) => (prev.length >= BANK_MAX ? prev : [...prev, blankAccount()]));
                     }}
                   >
-                    <Text style={{ color: colors.clay, fontWeight: '800' }}>추가</Text>
+                    <Text style={{ color: colors.pine, fontWeight: '800', fontSize: 13 }}>추가</Text>
                   </Pressable>
                 ) : null
               }
@@ -168,72 +170,80 @@ export default function Settings() {
                   setTimeout(() => setSaved(false), 1600);
                 }}
               />
-            </Fold>
-          </Card>
-          <AccountCopy
-            bank={bank}
-            banks={banks}
-            onRemove={async (item) => {
-              bankTouched.current = true;
-              const packed = packBanks(bank, banks).banks;
-              const next = packed.filter((row) => (item.id && row.id ? row.id !== item.id : row.bankName !== item.bankName || row.accountNumber !== item.accountNumber));
-              setDrafts(next.length ? next : [blankAccount()]);
-              await saveBanks(next);
-            }}
-          />
-          <Card>
-            <Fold title="강사 이름">
-            <Pill label="강사" tone="pine" />
-            <Field
-              label="강사 이름"
-              value={instructorName}
-              onChangeText={setInstructorName}
-              placeholder="강사 이름"
-              autoCapitalize="words"
-            />
-            <Button
-              label={nameSaved ? '저장됨' : '이름 저장'}
-              onPress={async () => {
-                await saveInstructorName(instructorName);
-                setNameSaved(true);
-                setTimeout(() => setNameSaved(false), 1600);
+            </SettingsRow>
+            <SettingsRow title="등록 계좌" value={`${bankCount}개`}>
+              <AccountCopy
+                bank={bank}
+                banks={banks}
+                embedded
+                onRemove={async (item) => {
+                  bankTouched.current = true;
+                  const packed = packBanks(bank, banks).banks;
+                  const next = packed.filter((row) => (item.id && row.id ? row.id !== item.id : row.bankName !== item.bankName || row.accountNumber !== item.accountNumber));
+                  setDrafts(next.length ? next : [blankAccount()]);
+                  await saveBanks(next);
+                }}
+              />
+            </SettingsRow>
+          </SettingsGroup>
+
+          <SettingsGroup>
+            <SettingsRow first title="강사 이름" value={user?.name || '미설정'}>
+              <View style={{ alignItems: 'flex-start', marginBottom: 8 }}>
+                <Pill label="강사" tone="pine" />
+              </View>
+              <Field
+                label="강사 이름"
+                value={instructorName}
+                onChangeText={setInstructorName}
+                placeholder="강사 이름"
+                autoCapitalize="words"
+              />
+              <Button
+                label={nameSaved ? '저장됨' : '이름 저장'}
+                onPress={async () => {
+                  await saveInstructorName(instructorName);
+                  setNameSaved(true);
+                  setTimeout(() => setNameSaved(false), 1600);
+                }}
+              />
+            </SettingsRow>
+            <SettingsRow title="강사 코드" value={INSTRUCTOR_INVITE_CODE}>
+              <Text style={{ fontSize: 18, fontWeight: '700', color: colors.pine }}>{INSTRUCTOR_INVITE_CODE}</Text>
+              <Text style={{ color: colors.muted, marginTop: 6, lineHeight: 20 }}>
+                다른 사람이 강사로 가입하지 않도록 코드를 지키세요. 레슨생은 이름과 가입코드로 입장합니다.
+              </Text>
+            </SettingsRow>
+            <SettingsRow title="맥 · 앱 연동" value={syncShort}>
+              <Text style={{ color: colors.muted, lineHeight: 22 }}>{syncLabel}</Text>
+            </SettingsRow>
+            <SettingsRow title="푸시 알림">
+              <WebPushSettings embedded />
+            </SettingsRow>
+            <SettingsRow title="접속 주소">
+              <PhoneConnect embedded />
+            </SettingsRow>
+          </SettingsGroup>
+
+          <SettingsGroup>
+            <SettingsRow first title="로그아웃" tone="wine" onPress={() => signOut()} />
+            <SettingsRow
+              title="탈퇴"
+              onPress={() => {
+                const go = () => {
+                  deleteMyAccount().catch(() => {});
+                };
+                if (Platform.OS === 'web') {
+                  if (typeof window !== 'undefined' && window.confirm('강사 계정을 탈퇴할까요?')) go();
+                  return;
+                }
+                Alert.alert('탈퇴', '강사 계정이 삭제됩니다.', [
+                  { text: '취소', style: 'cancel' },
+                  { text: '탈퇴', style: 'destructive', onPress: go },
+                ]);
               }}
             />
-            </Fold>
-          </Card>
-          <Card>
-            <Fold title="맥 · 앱 연동">
-            <Text style={{ color: colors.muted, lineHeight: 22 }}>{syncLabel}</Text>
-            </Fold>
-          </Card>
-          <WebPushSettings />
-          <PhoneConnect />
-          <Card>
-            <Fold title="강사 코드">
-            <Text style={{ fontSize: 18, fontWeight: '700', color: colors.clay }}>{INSTRUCTOR_INVITE_CODE}</Text>
-            <Text style={{ color: colors.muted, marginTop: 8 }}>
-              다른 사람이 강사로 가입하지 않도록 코드를 지키세요. 레슨생은 이름과 가입코드로 입장합니다.
-            </Text>
-            </Fold>
-          </Card>
-          <Button tone="wine" label="로그아웃" onPress={() => signOut()} />
-          <Button
-            tone="ghost"
-            label="탈퇴"
-            onPress={() => {
-              const go = () => {
-                deleteMyAccount().catch(() => {});
-              };
-              if (Platform.OS === 'web') {
-                if (typeof window !== 'undefined' && window.confirm('강사 계정을 탈퇴할까요?')) go();
-                return;
-              }
-              Alert.alert('탈퇴', '강사 계정이 삭제됩니다.', [
-                { text: '취소', style: 'cancel' },
-                { text: '탈퇴', style: 'destructive', onPress: go },
-              ]);
-            }}
-          />
+          </SettingsGroup>
           <ScrollPad />
         </Screen>
       </ScrollView>

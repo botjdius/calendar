@@ -90,7 +90,7 @@ export function MonthCal({
                   borderRadius: 13,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: isToday ? colors.clay : 'transparent',
+                  backgroundColor: isToday ? colors.pine : 'transparent',
                 }}
               >
                 <Text
@@ -285,9 +285,9 @@ export function TimeField({
                 paddingVertical: 8,
                 borderRadius: 10,
                 alignItems: 'center',
-                backgroundColor: on ? colors.clay : colors.paper,
+                backgroundColor: on ? colors.pine : colors.paper,
                 borderWidth: 1,
-                borderColor: on ? colors.clay : colors.line,
+                borderColor: on ? colors.pine : colors.line,
               }}
             >
               <Text style={{ color: on ? colors.onAccent : colors.ink, fontWeight: '800' }}>{h}</Text>
@@ -307,9 +307,9 @@ export function TimeField({
                 paddingVertical: 8,
                 borderRadius: 10,
                 alignItems: 'center',
-                backgroundColor: on ? colors.clay : colors.paper,
+                backgroundColor: on ? colors.pine : colors.paper,
                 borderWidth: 1,
-                borderColor: on ? colors.clay : colors.line,
+                borderColor: on ? colors.pine : colors.line,
               }}
             >
               <Text style={{ color: on ? colors.onAccent : colors.ink, fontWeight: '800' }}>{m}분</Text>

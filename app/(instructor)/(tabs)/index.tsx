@@ -210,7 +210,7 @@ export default function InstructorHome() {
           paddingVertical: 8,
         }}
       >
-        {items.map((row) => {
+        {items.map((row, idx) => {
           const makeup = Boolean(row.session.makeup?.date);
           const payNotes = lessonCheckPayNotes(row.student, row.session);
           const sameDayNote = makeup
@@ -236,9 +236,9 @@ export default function InstructorHome() {
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 10,
-                paddingVertical: 12,
-                borderBottomWidth: 1,
-                borderBottomColor: colors.ink,
+                paddingVertical: 11,
+                borderBottomWidth: idx === items.length - 1 ? 0 : 1,
+                borderBottomColor: colors.line,
               }}
             >
               {holidayRow ? (
@@ -286,20 +286,18 @@ export default function InstructorHome() {
       );
     }
     return (
-      <View key={`up-${date}`} style={{ marginBottom: 12 }}>
-        <View style={{ alignItems: "center", marginBottom: 8 }}>
-          <View
-            style={{
-              borderRadius: 999,
-              paddingHorizontal: 16,
-              paddingVertical: 6,
-              backgroundColor: colors.paper,
-              marginBottom: 12,
-            }}
-          >
-            <Text style={{ fontWeight: '800', color: colors.ink }}>{heading}</Text>
-          </View>
-        </View>
+      <View key={`up-${date}`} style={{ marginBottom: 14 }}>
+        <Text
+          style={{
+            fontSize: 13,
+            fontWeight: '700',
+            color: date === today ? colors.pine : colors.muted,
+            paddingHorizontal: 2,
+            marginBottom: 6,
+          }}
+        >
+          {heading}
+        </Text>
         {list}
       </View>
     );
@@ -309,7 +307,7 @@ export default function InstructorHome() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
         <Screen title="레슨" subtitle="출석을 바로 체크할 수 있습니다. 이름을 누르면 상세로 갑니다.">
-          <Button label={open ? '닫기' : '레슨생 추가'} onPress={() => setOpen(!open)} />
+          <Button compact label={open ? '닫기' : '레슨생 추가'} onPress={() => setOpen(!open)} />
           {open ? (
             <Card>
               <Field label="이름" value={name} onChangeText={setName} placeholder="레슨생 이름" autoCapitalize="words" />

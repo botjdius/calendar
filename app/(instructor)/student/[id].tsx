@@ -129,7 +129,7 @@ export default function StudentDetail() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
         <Screen title="레슨생을 찾지 못했습니다" subtitle="목록에서 다시 열어 주세요.">
-          <Button label="목록으로" onPress={goList} />
+          <Button compact label="목록으로" onPress={goList} />
         </Screen>
       </SafeAreaView>
     );
@@ -484,7 +484,7 @@ export default function StudentDetail() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
         <Screen title={lessonCard.name} subtitle="회차는 1~4로 돌고, 각 회차를 추가·삭제할 수 있습니다.">
-          <Button tone="ghost" label="목록으로" onPress={goList} />
+          <Button compact tone="ghost" label="목록으로" onPress={goList} />
           <MonthlyGoalsSection student={lessonCard} />
           <Card>
             <Fold title="가입코드">

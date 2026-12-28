@@ -9,7 +9,7 @@ import { Button, Field, Fold } from './ui';
 
 type TargetMode = 'all' | 'selected';
 
-export function AnnouncementSender({ students }: { students: Student[] }) {
+export function AnnouncementSender({ students, embedded = false }: { students: Student[]; embedded?: boolean }) {
   const { announcements, sendAnnouncement, removeAnnouncement } = useStore();
   const registered = useMemo(() => students.filter((student) => Boolean(student.linkedUid)), [students]);
   const registeredIds = useMemo(() => new Set(registered.map((student) => student.id)), [registered]);
@@ -118,8 +118,8 @@ export function AnnouncementSender({ students }: { students: Student[] }) {
     ]);
   }
 
-  return (
-    <Fold title="공지사항 보내기">
+  const content = (
+    <>
       <Text style={{ color: colors.muted, fontWeight: '700', lineHeight: 22, marginBottom: 10 }}>
         앱에 등록하고 알림을 켠 레슨생에게 푸시 공지를 보냅니다.
       </Text>
@@ -269,6 +269,10 @@ export function AnnouncementSender({ students }: { students: Student[] }) {
             ))}
         </View>
       ) : null}
-    </Fold>
+    </>
   );
+
+  if (embedded) return content;
+
+  return <Fold title="공지사항 보내기">{content}</Fold>;
 }
