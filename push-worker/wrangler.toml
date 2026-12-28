@@ -6,7 +6,7 @@ account_id = "2c2f2a2498d3137fd232a59b44c298c1"
 # 1. `npx wrangler kv namespace create STUDIO_KV` 실행 후 발급된 id를 아래에 넣으세요.
 [[kv_namespaces]]
 binding = "STUDIO_KV"
-id = "REPLACE_WITH_STUDIO_KV_ID"
+id = "111539807809451b8e58fd893bde790f"
 
 [vars]
 SITE = ""
