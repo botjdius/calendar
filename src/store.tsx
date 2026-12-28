@@ -66,7 +66,7 @@ import { toggleChecklistChecked } from './lessonChecklist';
 import { normalizeMonthlyGoalsStore } from './monthlyGoals';
 import { externalizeStudents, isFilePointer, releaseFilePointer } from './fileCloud.mjs';
 import { auth, db } from './firebase';
-import { discoverHub, emptyBank, emptyShared, fetchBlob, hubAuth, isEphemeralHubUrl, mergeBanks, packBanks, probeHub, putBlob, rememberHubUrl, rememberPublicHubUrl, savedHubUrl, type SharedBlob } from './hub';
+import { discoverHub, emptyBank, emptyShared, fetchBlob, hubAuth, isEphemeralHubUrl, isHubDisabledOnPage, mergeBanks, packBanks, probeHub, putBlob, rememberHubUrl, rememberPublicHubUrl, savedHubUrl, type SharedBlob } from './hub';
 import {
   feedbackInstructorPush,
   makeupInstructorPush,
@@ -613,6 +613,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   async function ensureHub() {
+    if (isHubDisabledOnPage()) return null;
     if (hubBase.current) return hubBase.current;
     let found = await discoverHub();
     if (!found && isCloudConfigured) {
@@ -1009,6 +1010,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   function startReconnectPoll() {
+    if (isHubDisabledOnPage()) return undefined;
     return setInterval(async () => {
       if (hubBase.current) return;
       const base = await discoverHub();
@@ -1105,12 +1107,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }, 4000);
       }
 
-      try {
-        const base = await discoverHub();
-        if (base) await attachHub(base);
-      } catch {
-        hubBase.current = null;
-        if (!isCloudConfigured) setSyncMode('device');
+      if (!isHubDisabledOnPage()) {
+        try {
+          const base = await discoverHub();
+          if (base) await attachHub(base);
+        } catch {
+          hubBase.current = null;
+          if (!isCloudConfigured) setSyncMode('device');
+        }
       }
     })();
     return () => {

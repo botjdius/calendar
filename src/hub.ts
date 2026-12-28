@@ -65,6 +65,33 @@ export function isEphemeralHubUrl(url: string) {
   return /trycloudflare\.com/i.test(String(url || ''));
 }
 
+function isStaticPagesHost(host = pageHost()) {
+  const clean = String(host || '').trim().toLowerCase().split(':')[0];
+  if (!clean) return false;
+  return (
+    clean === 'github.io' ||
+    clean.endsWith('.github.io') ||
+    clean === 'surge.sh' ||
+    clean.endsWith('.surge.sh')
+  );
+}
+
+export function isHubDisabledOnPage() {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
+  if (window.location.port === '8787') return false;
+  return isStaticPagesHost(window.location.hostname || '');
+}
+
+function isNonHubUrl(url: string) {
+  const clean = normalizeHubUrl(url);
+  if (!clean) return false;
+  try {
+    return isStaticPagesHost(new URL(clean).hostname);
+  } catch {
+    return isStaticPagesHost(clean);
+  }
+}
+
 function pageAllowsHub(url: string) {
   if (!isEphemeralHubUrl(url)) return true;
   const page = pageHost();
@@ -88,12 +115,20 @@ export async function rememberHubUrl(url: string) {
 }
 
 export async function savedPublicHubUrl() {
-  return normalizeHubUrl((await AsyncStorage.getItem(PUBLIC_HUB_KEY)) || '');
+  const clean = normalizeHubUrl((await AsyncStorage.getItem(PUBLIC_HUB_KEY)) || '');
+  if (!clean || isEphemeralHubUrl(clean) || isNonHubUrl(clean)) {
+    if (clean) await AsyncStorage.removeItem(PUBLIC_HUB_KEY);
+    return '';
+  }
+  return clean;
 }
 
 export async function rememberPublicHubUrl(url: string) {
   const clean = normalizeHubUrl(url);
-  if (!clean || isEphemeralHubUrl(clean)) return '';
+  if (!clean || isEphemeralHubUrl(clean) || isNonHubUrl(clean)) {
+    await AsyncStorage.removeItem(PUBLIC_HUB_KEY);
+    return '';
+  }
   await AsyncStorage.setItem(PUBLIC_HUB_KEY, clean);
   return clean;
 }
@@ -118,8 +153,9 @@ export function pageHubUrl() {
 }
 
 export async function probeHub(url: string) {
+  if (isHubDisabledOnPage()) return null;
   const base = normalizeHubUrl(url);
-  if (!base) return null;
+  if (!base || isNonHubUrl(base)) return null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 2500);
   try {
@@ -159,10 +195,11 @@ async function candidates(): Promise<string[]> {
     lanHost ? `http://${lanHost}:8787` : '',
     host && isPrivateHost(host) ? `http://${host}:8787` : '',
   ].filter(Boolean);
-  return [...new Set(list)].filter(pageAllowsHub);
+  return [...new Set(list)].filter((url) => pageAllowsHub(url) && !isNonHubUrl(url));
 }
 
 export async function discoverHub(): Promise<string | null> {
+  if (isHubDisabledOnPage()) return null;
   for (const base of await candidates()) {
     const ok = await probeHub(base);
     if (ok) return ok;

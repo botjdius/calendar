@@ -20,13 +20,30 @@ function isPrivateHost(host: string) {
   );
 }
 
+function isStaticPagesHost(host: string) {
+  const clean = String(host || '').trim().toLowerCase().split(':')[0];
+  return (
+    clean === 'github.io' ||
+    clean.endsWith('.github.io') ||
+    clean === 'surge.sh' ||
+    clean.endsWith('.surge.sh')
+  );
+}
+
 export function hubUrl(): string {
   const env = (process.env.EXPO_PUBLIC_HUB_URL ?? '').replace(/\/$/, '');
   if (env) return env;
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     const { hostname, origin, port } = window.location;
     if (port === '8787') return origin.replace(/\/$/, '');
-    if (port !== '8081' && port !== '19006' && port !== '19000' && hostname && !isPrivateHost(hostname)) {
+    if (
+      port !== '8081' &&
+      port !== '19006' &&
+      port !== '19000' &&
+      hostname &&
+      !isPrivateHost(hostname) &&
+      !isStaticPagesHost(hostname)
+    ) {
       return origin.replace(/\/$/, '');
     }
     if (hostname && isPrivateHost(hostname) && hostname !== 'localhost' && hostname !== '127.0.0.1') {
@@ -57,6 +74,14 @@ export function phoneUrls(): string[] {
 }
 
 export async function fetchLanInfo(): Promise<LanInfo | null> {
+  if (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    window.location.port !== '8787' &&
+    isStaticPagesHost(window.location.hostname || '')
+  ) {
+    return null;
+  }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 3000);
   try {

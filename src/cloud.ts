@@ -897,8 +897,12 @@ export async function putCloud(shared: SharedBlob): Promise<boolean> {
     const merged = current ? mergeStudio(current, incoming) : incoming;
     merged.version = Math.max(merged.version || 0, incoming.version || 0, current?.version || 0);
     const rentryOk = await writeRentry(merged);
-    if (rentryOk) void writeExtendsclass(merged);
-    if (!rentryOk) return false;
+    if (rentryOk) {
+      void writeExtendsclass(merged);
+    } else {
+      const extOk = await writeExtendsclass(merged);
+      return extOk;
+    }
     const neededRequests = requestIds(incoming.requests);
     const neededFeedback = requestIds(incoming.feedback);
     if (!neededRequests.size && !neededFeedback.size) return true;
