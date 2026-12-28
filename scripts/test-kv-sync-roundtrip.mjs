@@ -163,4 +163,24 @@ function assert(cond, message) {
   assert(intentionallyCleared.banks.length === 0, 'newer banksUpdatedAt must allow intentional clear');
 }
 
+// 6. Worker mergeStudio preserves instructor and student accounts (keyed by uid, not id)
+{
+  const kvCurrent = {
+    version: 10,
+    accounts: [
+      { uid: 'inst-1', name: '서연', role: 'instructor', password: '', passwordHash: 'abc123' },
+      { uid: 'stu-1', name: '홍길동', role: 'student', studentId: 's1', password: 'CODE1' },
+    ],
+    students: [{ id: 's1', name: '홍길동', sessions: [] }],
+  };
+  const incomingEmptyAccounts = {
+    version: 11,
+    accounts: [],
+    students: [{ id: 's1', name: '홍길동', sessions: [] }],
+  };
+  const merged = mergeWorkerStudio(kvCurrent, incomingEmptyAccounts);
+  assert(merged.accounts.length === 2, 'worker mergeStudio must preserve accounts without .id');
+  assert(merged.accounts[0].role === 'instructor' && merged.accounts[0].passwordHash === 'abc123', 'instructor account and passwordHash must survive');
+}
+
 console.log('ok kv sync roundtrip & tombstone tests');

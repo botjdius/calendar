@@ -432,6 +432,48 @@ function mergeBanksWorker(preferred, fallback) {
   return fall;
 }
 
+function accountKeyWorker(account) {
+  if (!account || typeof account !== 'object') return '';
+  if (account.uid) return String(account.uid);
+  if (account.studentId) return `student:${account.studentId}`;
+  return `${account.role || 'user'}:${String(account.name || '').trim().toLowerCase()}`;
+}
+
+function mergeAccountsWorker(current, incoming, incomingNewer) {
+  const map = new Map();
+  const take = (list, prefer) => {
+    for (const account of list || []) {
+      const key = accountKeyWorker(account);
+      if (!key) continue;
+      const prev = map.get(key);
+      if (account.role === 'instructor') {
+        if (!prev) {
+          map.set(key, {
+            uid: account.uid,
+            name: account.name,
+            role: 'instructor',
+            password: '',
+            passwordHash: account.passwordHash || '',
+          });
+        } else {
+          map.set(key, {
+            uid: account.uid || prev.uid,
+            name: prefer && account.name ? account.name : prev.name,
+            role: 'instructor',
+            password: '',
+            passwordHash: account.passwordHash || prev.passwordHash || '',
+          });
+        }
+        continue;
+      }
+      if (!prev || prefer) map.set(key, { ...account, role: 'student' });
+    }
+  };
+  take(current, false);
+  take(incoming, incomingNewer);
+  return [...map.values()];
+}
+
 export function mergeStudio(current, incoming) {
   if (!current) return incoming;
   if (!incoming) return current;
@@ -451,7 +493,7 @@ export function mergeStudio(current, incoming) {
     students = students.filter((s) => incomingIds.has(s.id));
   }
 
-  const accounts = mergeById(current.accounts, incoming.accounts, incomingNewer);
+  const accounts = mergeAccountsWorker(current.accounts, incoming.accounts, incomingNewer);
   const bankMerged = mergeBanksWorker(incomingNewer ? incoming : current, incomingNewer ? current : incoming);
 
   return {
@@ -521,7 +563,19 @@ async function loadStudioFromKv(env) {
   const raw = await kv.get(STUDIO_KV_KEY);
   if (raw) {
     try {
-      return JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+      if (parsed && !(parsed.accounts || []).some((a) => a?.role === 'instructor')) {
+        const legacy = await loadLegacyStudio(env);
+        if (legacy && Array.isArray(legacy.accounts) && legacy.accounts.some((a) => a?.role === 'instructor')) {
+          const healed = {
+            ...parsed,
+            accounts: mergeAccountsWorker(legacy.accounts, parsed.accounts, true),
+          };
+          await kv.put(STUDIO_KV_KEY, JSON.stringify(healed));
+          return healed;
+        }
+      }
+      return parsed;
     } catch {
       return null;
     }

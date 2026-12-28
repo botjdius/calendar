@@ -1734,7 +1734,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         };
         await persistShared({
           accounts: [...shared.accounts.filter((a) => a.role !== 'instructor'), nextAcc],
-          students: mergeById(shared.students, cloud?.students || [], true),
+          students: mergeStudents(shared.students, cloud?.students || [], true),
           closures: mergeClosures(
             shared.closures,
             cloud?.closures || [],
