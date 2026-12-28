@@ -248,6 +248,10 @@ export function splitSessionsAroundToday(sessions, today = todayIso()) {
   return { upcoming, past };
 }
 
+export function splitStudentSessions(sessions, today = todayIso()) {
+  return splitSessionsAroundToday(sessions, addDays(today, -6));
+}
+
 function blankSession(partial) {
   return {
     id: nid(),

@@ -32,6 +32,7 @@ import {
   studentsEligibleForOpenSlot,
   openSlotWhenLabel,
   splitSessionsAroundToday,
+  splitStudentSessions,
   upsertPayment,
   applyAttendance,
 } from './lib.mjs';
@@ -683,6 +684,34 @@ const syntheticHoldFutureLesson = splitSessionsAroundToday(
 assert.ok(
   syntheticHoldFutureLesson.upcoming.some((s) => s.id === 'holiday:2026-09-16:14:00'),
   'synthetic holiday hold stays in upcoming while deferred lesson is still future'
+);
+
+const studentSplit = splitStudentSessions(
+  [
+    { ...sess('seven-days-ago', '2026-12-22'), status: 'attended', time: '14:00', cycle: 1, pack: 0 },
+    { ...sess('six-days-ago', '2026-12-23'), status: 'attended', time: '14:00', cycle: 2, pack: 0 },
+    { ...sess('today', '2026-12-29'), status: 'pending', time: '14:00', cycle: 3, pack: 0 },
+    { ...sess('future', '2027-01-05'), status: 'pending', time: '14:00', cycle: 4, pack: 0 },
+    {
+      ...sess('old-with-recent-makeup', '2026-12-01'),
+      status: 'pending',
+      time: '14:00',
+      cycle: 1,
+      pack: 1,
+      makeup: { date: '2026-12-24', time: '16:00', status: 'done' },
+    },
+  ],
+  '2026-12-29'
+);
+assert.deepEqual(
+  studentSplit.upcoming.map((s) => s.id),
+  ['six-days-ago', 'old-with-recent-makeup', 'today', 'future'],
+  'student keeps today and up to 6 days ago (7 days total) plus future in main list'
+);
+assert.deepEqual(
+  studentSplit.past.map((s) => s.id),
+  ['seven-days-ago'],
+  'student moves sessions 7+ days ago into past'
 );
 
 const makeupSession = {

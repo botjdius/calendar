@@ -331,6 +331,11 @@ export function splitSessionsAroundToday(sessions: LessonSession[], today = toda
   return { upcoming, past };
 }
 
+/** Student home keeps lessons from the last 7 days (including today: 0 <= today - date <= 6) in the main list. */
+export function splitStudentSessions(sessions: LessonSession[], today = todayIso()) {
+  return splitSessionsAroundToday(sessions, addDays(today, -6));
+}
+
 function blankSession(partial: Pick<LessonSession, 'cycle' | 'pack' | 'date' | 'time'>): LessonSession {
   return {
     id: nid(),

@@ -19,7 +19,7 @@ import {
   paymentBoxesForSession,
   sessionLabel,
   slotsForSessionMakeup,
-  splitSessionsAroundToday,
+  splitStudentSessions,
   todayIso,
 } from '../../src/schedule';
 import { MonthlyGoalsSection } from '../../src/MonthlyGoalsSection';
@@ -87,7 +87,7 @@ export default function StudentHome() {
   const st = sessionStats(student);
   const publicClosures = closures.filter((closure) => isPublicClosure(closure) && isClosureActive(closure));
   const badge = paymentBadge(student);
-  const { upcoming, past } = splitSessionsAroundToday(student.sessions, todayIso());
+  const { upcoming, past } = splitStudentSessions(student.sessions, todayIso());
   const lessonFiles = student.sessions.flatMap((session) =>
     (session.attachments || []).map((file) => ({ file, session }))
   );
