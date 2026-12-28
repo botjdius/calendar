@@ -541,7 +541,7 @@ export default function StudentDetail() {
                   style={{
                     paddingHorizontal: 10,
                     paddingVertical: 8,
-                    borderRadius: 0,
+                    borderRadius: 10,
                     backgroundColor: weekday === i ? colors.pine : colors.pineSoft,
                   }}
                 >
@@ -569,7 +569,7 @@ export default function StudentDetail() {
                   style={{
                     flex: 1,
                     paddingVertical: 10,
-                    borderRadius: 0,
+                    borderRadius: 10,
                     alignItems: 'center',
                     backgroundColor: startCycle === n ? colors.clay : colors.claySoft,
                   }}
@@ -636,7 +636,7 @@ export default function StudentDetail() {
                   style={{
                     paddingHorizontal: 14,
                     paddingVertical: 10,
-                    borderRadius: 0,
+                    borderRadius: 10,
                     backgroundColor: addPack === pack ? colors.pine : colors.pineSoft,
                   }}
                 >
@@ -653,7 +653,7 @@ export default function StudentDetail() {
                   style={{
                     flex: 1,
                     paddingVertical: 10,
-                    borderRadius: 0,
+                    borderRadius: 10,
                     alignItems: 'center',
                     backgroundColor: addCycle === n ? colors.clay : colors.claySoft,
                   }}

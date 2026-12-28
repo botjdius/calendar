@@ -182,7 +182,7 @@ export function AnnouncementSender({ students }: { students: Student[] }) {
                       style={{
                         width: 22,
                         height: 22,
-                        borderRadius: 0,
+                        borderRadius: 6,
                         borderWidth: 2,
                         borderColor: selected ? colors.pine : colors.line,
                         backgroundColor: selected ? colors.pine : colors.paper,

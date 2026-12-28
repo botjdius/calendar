@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import type { BankAccount } from './types';
 import { bankLabel, packBanks } from './bank';
-import { colors, radius, titleBar } from './theme';
+import { colors, radius } from './theme';
 
 export function Screen({
   children,
@@ -27,7 +27,6 @@ export function Screen({
       <Text style={styles.kicker}>쟝쟝 · Jyang Jyang</Text>
       <Text style={styles.title}>{title}</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-      <View style={styles.doubleRule} />
       {children}
     </View>
   );
@@ -196,14 +195,14 @@ export function Pill({
   tone?: 'muted' | 'moss' | 'wine' | 'clay' | 'pine';
 }) {
   const map = {
-    muted: { border: colors.cardLine, fg: colors.muted },
-    moss: { border: colors.moss, fg: colors.moss },
-    wine: { border: colors.wine, fg: colors.wine },
-    clay: { border: colors.clay, fg: colors.clay },
-    pine: { border: colors.pine, fg: colors.pine },
+    muted: { bg: colors.line, fg: colors.ink },
+    moss: { bg: colors.mossSoft, fg: colors.moss },
+    wine: { bg: colors.wineSoft, fg: colors.wine },
+    clay: { bg: colors.claySoft, fg: colors.clay },
+    pine: { bg: colors.pineSoft, fg: colors.pine },
   }[tone];
   return (
-    <View style={[styles.pill, { borderColor: map.border }]}>
+    <View style={[styles.pill, { backgroundColor: map.bg }]}>
       <Text style={[styles.pillText, { color: map.fg }]}>{label}</Text>
     </View>
   );
@@ -289,29 +288,18 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   kicker: {
-    color: colors.muted,
+    color: colors.pine,
     fontWeight: '700',
     letterSpacing: 0.6,
     fontSize: 12,
     marginBottom: 4,
   },
-  title: { fontSize: 28, fontWeight: '800', color: colors.ink, ...titleBar, lineHeight: 32 },
-  subtitle: { marginTop: 6, marginBottom: 10, color: colors.muted, fontSize: 15, lineHeight: 22 },
-  // 원고지 이중 괘선 (RN 네이티브는 border 'double' 미지원 → 상·하 1px 두 줄)
-  doubleRule: {
-    height: 4,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: colors.rule,
-    marginTop: 4,
-    marginBottom: 14,
-  },
+  title: { fontSize: 28, fontWeight: '800', color: colors.ink },
+  subtitle: { marginTop: 6, marginBottom: 14, color: colors.muted, fontSize: 15, lineHeight: 22 },
   card: {
     backgroundColor: colors.paper,
     borderRadius: radius.lg,
     padding: 16,
-    borderWidth: 1,
-    borderColor: colors.cardLine,
     marginBottom: 12,
   },
   field: { marginBottom: 12 },
@@ -350,11 +338,9 @@ const styles = StyleSheet.create({
   confirmMsg: { color: colors.ink, fontWeight: '600', marginBottom: 10, lineHeight: 22 },
   confirmRow: { flexDirection: 'row', gap: 8 },
   pill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    backgroundColor: 'transparent',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
   pillText: { fontSize: 12, fontWeight: '700' },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },

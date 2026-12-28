@@ -87,7 +87,7 @@ export function MonthCal({
                 style={{
                   width: 26,
                   height: 26,
-                  borderRadius: 0,
+                  borderRadius: 13,
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: isToday ? colors.clay : 'transparent',
@@ -102,15 +102,22 @@ export function MonthCal({
                   {d.getDate()}
                 </Text>
               </View>
-              <View style={{ flexDirection: 'row', gap: 2, height: 6, marginTop: 2 }}>
+              <View style={{ flexDirection: 'row', gap: 3, height: 7, marginTop: 2, alignItems: 'center' }}>
                 {kinds.slice(0, 3).map((k) => (
                   <View
                     key={k}
                     style={{
-                      width: 5,
-                      height: 5,
+                      width: 6,
+                      height: 6,
                       borderRadius: 3,
-                      backgroundColor: k === 'closure' ? colors.wine : k === 'slot' ? colors.moss : k === 'makeup' ? colors.blue : colors.pine,
+                      backgroundColor:
+                        k === 'closure'
+                          ? colors.wine
+                          : k === 'slot'
+                            ? colors.gold
+                            : k === 'makeup'
+                              ? colors.blue
+                              : colors.pine,
                     }}
                   />
                 ))}
@@ -119,6 +126,21 @@ export function MonthCal({
           );
         })}
       </View>
+      {marks ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.line }}>
+          {[
+            { label: '휴강', color: colors.wine },
+            { label: '빈시간', color: colors.gold },
+            { label: '보강', color: colors.blue },
+            { label: '레슨', color: colors.pine },
+          ].map((item) => (
+            <View key={item.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: item.color }} />
+              <Text style={{ fontSize: 11, color: colors.muted, fontWeight: '600' }}>{item.label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {editable ? (
         <Text style={{ color: colors.muted, fontSize: 12, marginTop: 6 }}>날짜를 눌러 선택합니다.</Text>
       ) : null}
@@ -225,7 +247,7 @@ export function TimeField({
             style={{
               paddingHorizontal: 12,
               paddingVertical: 8,
-              borderRadius: 0,
+              borderRadius: 10,
               backgroundColor: empty ? colors.pine : colors.pineSoft,
             }}
           >
@@ -242,7 +264,7 @@ export function TimeField({
               style={{
                 paddingHorizontal: 14,
                 paddingVertical: 8,
-                borderRadius: 0,
+                borderRadius: 10,
                 backgroundColor: on ? colors.pine : colors.pineSoft,
               }}
             >
@@ -261,7 +283,7 @@ export function TimeField({
               style={{
                 minWidth: 44,
                 paddingVertical: 8,
-                borderRadius: 0,
+                borderRadius: 10,
                 alignItems: 'center',
                 backgroundColor: on ? colors.clay : colors.paper,
                 borderWidth: 1,
@@ -283,7 +305,7 @@ export function TimeField({
               style={{
                 minWidth: 44,
                 paddingVertical: 8,
-                borderRadius: 0,
+                borderRadius: 10,
                 alignItems: 'center',
                 backgroundColor: on ? colors.clay : colors.paper,
                 borderWidth: 1,

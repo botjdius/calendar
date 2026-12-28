@@ -264,7 +264,7 @@ function RoleChip({ label, active, onPress }: { label: string; active: boolean; 
       style={{
         flex: 1,
         paddingVertical: 10,
-        borderRadius: 0,
+        borderRadius: 12,
         alignItems: 'center',
         backgroundColor: active ? colors.pine : colors.pineSoft,
       }}

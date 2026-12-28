@@ -94,7 +94,7 @@ function GoalRow({
             {
               width: 28,
               height: 28,
-              borderRadius: 0,
+              borderRadius: 8,
               borderWidth: 2,
               borderColor: item.checked ? colors.moss : colors.muted,
               backgroundColor: item.checked ? colors.mossSoft : 'transparent',
