@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { fetchCloudVapidPublicKey, requestCloudPushTest, saveCloudPushSubscription } from './cloudPush';
-import { vapidPublicKey } from './config';
+import { serviceWorkerScope, serviceWorkerUrl, vapidPublicKey } from './config';
 import { fetchVapidPublicKey, requestHubPushTest, savePushSubscription } from './hub';
 import { normalizePushSubscription, type PushSubscriptionRecord } from './pushStore';
 
@@ -129,7 +129,9 @@ export async function enableWebPush(ctx: PushContext = {}): Promise<WebPushResul
     };
   }
 
-  const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+  const registration = await navigator.serviceWorker.register(serviceWorkerUrl, {
+    scope: serviceWorkerScope,
+  });
   await navigator.serviceWorker.ready;
 
   const publicKey = await resolveVapidKey(ctx.hubBase);

@@ -37,6 +37,9 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
+    "experiments": {
+      "baseUrl": "/calendar"
+    },
     "runtimeVersion": {
       "policy": "appVersion"
     },

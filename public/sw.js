@@ -1,11 +1,12 @@
-const CACHE_VERSION = 'jyang-jyang-pwa-v22';
+const CACHE_VERSION = 'jyang-jyang-pwa-v23';
+const BASE = new URL('./', self.location.href).pathname;
 const APP_SHELL = [
-  '/',
-  '/manifest.json',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/apple-touch-icon.png',
-  '/favicon.ico',
+  BASE,
+  `${BASE}manifest.json`,
+  `${BASE}icon-192.png`,
+  `${BASE}icon-512.png`,
+  `${BASE}apple-touch-icon.png`,
+  `${BASE}favicon.ico`,
 ];
 
 self.addEventListener('install', (event) => {
@@ -33,7 +34,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || url.pathname === '/sw.js') return;
+  if (url.origin !== self.location.origin || url.pathname === `${BASE}sw.js`) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirstPage(request));
@@ -58,12 +59,12 @@ self.addEventListener('push', (event) => {
   const title = notification.title || data.title || '쟝쟝';
   const options = {
     body: notification.body || data.body || '새 알림이 도착했습니다.',
-    icon: notification.icon || '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: notification.icon || `${BASE}icon-192.png`,
+    badge: `${BASE}icon-192.png`,
     image: notification.image || data.image,
     tag: data.tag || payload.fcmMessageId || 'jyang-jyang-message',
     data: {
-      url: payload.fcmOptions?.link || data.link || data.url || '/',
+      url: payload.fcmOptions?.link || data.link || data.url || BASE,
     },
   };
 
@@ -72,10 +73,10 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const requestedUrl = event.notification.data?.url || '/';
-  let targetUrl = new URL('/', self.location.origin);
+  const requestedUrl = event.notification.data?.url || BASE;
+  let targetUrl = new URL(BASE, self.location.origin);
   try {
-    const candidate = new URL(requestedUrl, self.location.origin);
+    const candidate = new URL(requestedUrl, new URL(BASE, self.location.origin));
     if (candidate.origin === self.location.origin) targetUrl = candidate;
   } catch {
     // Keep the safe home-page target.
@@ -101,7 +102,7 @@ async function networkFirstPage(request) {
     if (response.ok) await cache.put(request, response.clone());
     return response;
   } catch {
-    return (await cache.match(request)) || (await cache.match('/')) || Response.error();
+    return (await cache.match(request)) || (await cache.match(BASE)) || Response.error();
   }
 }
 

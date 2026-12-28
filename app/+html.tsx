@@ -1,4 +1,9 @@
 import { ScrollViewStyleReset } from 'expo-router/html';
+import appConfig from '../app.json';
+
+const rawBaseUrl =
+  (appConfig as { expo?: { experiments?: { baseUrl?: string } } }).expo?.experiments?.baseUrl ?? '';
+const baseUrl = rawBaseUrl ? `/${String(rawBaseUrl).replace(/^\/+|\/+$/g, '')}` : '';
 
 const css = `
   html, body, #root {
@@ -43,9 +48,9 @@ export default function Root({ children }: { children: React.ReactNode }) {
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="쟝쟝" />
         <meta name="application-name" content="쟝쟝" />
-        <link rel="manifest" href="/manifest.json" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+        <link rel="manifest" href={`${baseUrl}/manifest.json`} />
+        <link rel="apple-touch-icon" href={`${baseUrl}/apple-touch-icon.png`} />
+        <link rel="apple-touch-icon" sizes="180x180" href={`${baseUrl}/apple-touch-icon.png`} />
         <script dangerouslySetInnerHTML={{ __html: serviceWorkerRegistration }} />
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: css }} />
@@ -58,7 +63,7 @@ export default function Root({ children }: { children: React.ReactNode }) {
 const serviceWorkerRegistration = `
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function (error) {
+      navigator.serviceWorker.register('${baseUrl}/sw.js', { scope: '${baseUrl}/' }).catch(function (error) {
         console.error('Service worker registration failed:', error);
       });
     });

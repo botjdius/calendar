@@ -1,3 +1,5 @@
+import Constants from 'expo-constants';
+
 export const INSTRUCTOR_INVITE_CODE = 'JYANG-TEACHER';
 export const APP_NAME = '쟝쟝';
 export const APP_NAME_EN = 'Jyang Jyang';
@@ -48,8 +50,22 @@ export const pushUrl = (
 ).replace(/\/$/, '');
 export const pushGate = process.env.EXPO_PUBLIC_PUSH_GATE || DEFAULT_PUSH_GATE;
 
+const rawBaseUrl =
+  (Constants.expoConfig?.experiments as { baseUrl?: string } | undefined)?.baseUrl ??
+  process.env.EXPO_PUBLIC_BASE_URL ??
+  '';
+
+export const baseUrl = rawBaseUrl
+  ? `/${String(rawBaseUrl).replace(/^\/+|\/+$/g, '')}`
+  : '';
+
+export const serviceWorkerUrl = `${baseUrl}/sw.js`;
+export const serviceWorkerScope = `${baseUrl}/`;
+
 const webOrigin =
-  typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  typeof window !== 'undefined' && window.location?.origin
+    ? `${window.location.origin}${baseUrl}`
+    : '';
 
 export const siteUrl = (
   process.env.EXPO_PUBLIC_SITE_URL ||
