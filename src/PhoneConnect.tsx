@@ -2,19 +2,15 @@ import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import { isFirebaseConfigured, siteUrl } from './config';
-import { hubUrl } from './connect';
 import { shareBase, useLanInfo } from './share';
 import { colors } from './theme';
 import { Button, Card, Fold } from './ui';
-
-const EXPO_LOCAL = 'http://localhost:8081';
 
 export function PhoneConnect({ embedded = false }: { embedded?: boolean }) {
   const info = useLanInfo();
   const [copied, setCopied] = useState('');
 
   const lanExpo = (info?.phone || []).find((url) => /:\d+$/.test(url) && !url.includes('localhost')) || '';
-  const hub = info?.hub?.[0] || hubUrl();
   const pub = shareBase(info, siteUrl);
 
   async function copy(text: string, label: string) {
@@ -61,11 +57,6 @@ export function PhoneConnect({ embedded = false }: { embedded?: boolean }) {
           공개 링크를 준비하는 중입니다. 허브를 켠 뒤 약 10초만 기다려 주세요.
         </Text>
       )}
-      <Text style={{ color: colors.muted, fontWeight: '700', marginTop: 16 }}>맥 브라우저</Text>
-      <Text selectable style={{ fontSize: 18, fontWeight: '800', color: colors.ink, marginTop: 4 }}>
-        {EXPO_LOCAL}
-      </Text>
-      <Button label={copied === 'local' ? '복사됨' : '맥 주소 복사'} onPress={() => copy(EXPO_LOCAL, 'local')} />
       {lanExpo ? (
         <>
           <Text style={{ color: colors.muted, fontWeight: '700', marginTop: 12 }}>아이폰 Safari</Text>
@@ -84,11 +75,6 @@ export function PhoneConnect({ embedded = false }: { embedded?: boolean }) {
           아이폰용 LAN 주소를 아직 못 찾았습니다. 맥에서 `npm run hub` 와 Expo(8081)를 켜 주세요.
         </Text>
       )}
-      <Text style={{ color: colors.muted, fontWeight: '700', marginTop: 12 }}>폰 앱 허브 주소</Text>
-      <Text selectable style={{ fontSize: 18, fontWeight: '800', color: colors.ink, marginTop: 4 }}>
-        {hub}
-      </Text>
-      <Button label={copied === 'hub' ? '복사됨' : '허브 주소 복사'} onPress={() => copy(hub, 'hub')} />
       {info?.lan?.length ? (
         <View style={{ marginTop: 8 }}>
           {info.lan.map((ip) => (
