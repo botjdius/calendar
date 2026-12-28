@@ -81,11 +81,33 @@ export function LessonContentView({ note, checkedIds, interactive, onToggleItem 
   const progress = lessonChecklistProgress(trimmed, checkedIds);
 
   if (!hasChecklist) {
-    return <Text style={{ color: colors.ink, marginTop: 8, lineHeight: 22 }}>{trimmed}</Text>;
+    return (
+      <View
+        style={{
+          marginTop: 8,
+          backgroundColor: colors.notesBg,
+          borderLeftWidth: 3,
+          borderLeftColor: colors.notesBar,
+          borderRadius: 10,
+          padding: 12,
+        }}
+      >
+        <Text style={{ color: colors.ink, lineHeight: 22 }}>{trimmed}</Text>
+      </View>
+    );
   }
 
   return (
-    <View style={{ marginTop: 8 }}>
+    <View
+      style={{
+        marginTop: 8,
+        backgroundColor: colors.notesBg,
+        borderLeftWidth: 3,
+        borderLeftColor: colors.notesBar,
+        borderRadius: 10,
+        padding: 12,
+      }}
+    >
       <Text style={{ color: colors.muted, fontWeight: '700', marginBottom: 4 }}>수업 내용</Text>
       {progress.total > 0 ? (
         <Text style={{ color: colors.pine, fontWeight: '800', marginBottom: 6 }}>

@@ -69,6 +69,7 @@ export function MonthCal({
           const inMonth = d.getMonth() === cursor.m;
           const kinds = marks?.[iso] ?? [];
           const isSel = selected === iso;
+          const isToday = iso === today;
           return (
             <Pressable
               key={iso}
@@ -82,14 +83,25 @@ export function MonthCal({
                 backgroundColor: isSel ? colors.pineSoft : 'transparent',
               }}
             >
-              <Text
+              <View
                 style={{
-                  fontWeight: iso === today ? '800' : '600',
-                  color: inMonth ? colors.ink : colors.line,
+                  width: 26,
+                  height: 26,
+                  borderRadius: 13,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: isToday ? colors.clay : 'transparent',
                 }}
               >
-                {d.getDate()}
-              </Text>
+                <Text
+                  style={{
+                    fontWeight: isToday ? '800' : '600',
+                    color: isToday ? '#FFFFFF' : inMonth ? colors.ink : colors.line,
+                  }}
+                >
+                  {d.getDate()}
+                </Text>
+              </View>
               <View style={{ flexDirection: 'row', gap: 2, height: 6, marginTop: 2 }}>
                 {kinds.slice(0, 3).map((k) => (
                   <View
