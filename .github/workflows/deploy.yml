@@ -49,6 +49,7 @@ jobs:
 
   deploy-worker:
     runs-on: ubuntu-latest
+    continue-on-error: true
     defaults:
       run:
         working-directory: push-worker
